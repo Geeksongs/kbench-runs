@@ -76,7 +76,7 @@ def main():
             data = [r for r in results if r["group"] == group and r["test"] == test and r["checker"] == checker]
             if not data:
                 failed = any(checker in m["failed_builds"] for m in info)
-                rows.append(((2, 0), [checker, "build failed" if failed else "pending"] + ["–"] * 6))
+                rows.append(((2, 0), [checker, "build failed" if failed else "pending"] + ["–"] * 7))
                 continue
             walls = [r["wall_time"] for r in data]
             median = statistics.median(walls)
@@ -85,13 +85,14 @@ def main():
             rows.append(((0 if ok else 1, median), [
                 checker, verdicts, f'{len(data)}/{info[0]["rounds"]}', f"{median:.2f}",
                 f"{min(walls):.2f}–{max(walls):.2f}", f"{100 * (max(walls) - min(walls)) / median if median else 0:.1f}%",
-                f'{statistics.median(r["cpu_time"] for r in data):.2f}', f'{max(r["max_rss"] for r in data) / 1e9:.2f}']))
+                f'{statistics.median(r["cpu_time"] for r in data):.2f}', f'{max(r["max_rss"] for r in data) / 1e9:.2f}',
+                ", ".join(sorted({m["cpu_model"] for m in info if m["round"] in {r["round"] for r in data}}))]))
         if info:
             cpus = ", ".join(sorted({m["cpu_model"] for m in info}))
             parts.append(f'<p>CPU: <b>{esc(cpus)}</b>, {esc(info[0]["logical_cpus"])} logical CPUs</p>')
         rows.sort(key=lambda r: r[0])
         parts.append(table(["#", "checker", "result", "rounds", "wall median (s)", "min–max (s)", "spread",
-                            "CPU (s)", "peak RSS (GB)"],
+                            "CPU time (s)", "peak RSS (GB)", "CPU model"],
                            [[i if key[0] < 2 else "–"] + row for i, (key, row) in enumerate(rows, 1)]))
 
     parts.append("<h2>Correctness on the remaining tests</h2>")
