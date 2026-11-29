@@ -20,7 +20,7 @@ are unchanged.
 - `std` and `navier-stokes-euler` are not measured for now.
 - The remaining tests run once and are scored for correctness only.
 - The CPU model and machine details are recorded with every round.
-- Free runners expose no hardware instruction counter, so ranking uses wall time.
+- Ranking uses wall time. Instruction counts are recorded where the runner exposes a hardware counter.
 
 Checkers are built and measured one at a time, so each result appears as soon as it is ready.
 Run it from the Actions tab (workflow `bench`).

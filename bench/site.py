@@ -112,6 +112,8 @@ def timed_rows(test, group, metas, results):
             "spread": f"{100 * (max(walls) - min(walls)) / median:.1f}%" if len(walls) > 1 and median else "–",
             "cpu_time": statistics.median(r["cpu_time"] for r in data),
             "rss": max(r["max_rss"] for r in data) / 1e9,
+            # 0 when the runner exposes no hardware counter
+            "instructions": statistics.median(r.get("instructions", 0) for r in data),
             "cpu": ", ".join(sorted({m["cpu_model"] for m in info if m["round"] in done})),
         })
     rows.sort(key=lambda r: (not r["ok"], "wall" not in r, r.get("wall", 0)))
@@ -123,19 +125,20 @@ def timed_table(rows):
     worst = max((r["wall"] for r in rows if "wall" in r), default=0)
     out = ['<div class="wrap"><table><thead><tr><th class="l">Rank</th><th class="l">Checker</th>'
            '<th class="l">Wall Time</th><th>Seconds</th><th>× Best</th><th>Spread</th><th>Rounds</th>'
-           '<th>CPU Time</th><th>Peak RSS</th><th class="l">CPU Model</th></tr></thead><tbody>']
+           '<th>Instructions</th><th>CPU Time</th><th>Peak RSS</th><th class="l">CPU Model</th></tr></thead><tbody>']
     for index, r in enumerate(rows, 1):
         measured = "wall" in r
         rank = f"{index:02d}" if r["ok"] else "–"
         ratio = f'{r["wall"] / best:.2f}' if r["ok"] and best else "–"
+        instructions = f'{r["instructions"] / 1e9:.1f} G' if measured and r["instructions"] else "–"
         bar = f'<span class="fill" style="width:{100 * r["wall"] / worst:.1f}%"></span>' if measured and worst else ""
         out.append(
             f'<tr{" class=first" if r["ok"] and index == 1 else ""}><td class="rank">{rank}</td>'
             f'<td class="l name"><b>{esc(title(r["checker"]))}</b><span>{esc(CHECKERS[r["checker"]])} · {esc(r["state"])}</span></td>'
             f'<td class="track">{bar}</td>'
             + (f'<td class="big">{r["wall"]:.2f} s</td><td>{ratio}</td>'
-               f'<td>{r["spread"]}</td><td>{r["rounds"]}</td><td>{r["cpu_time"]:.2f} s</td><td>{r["rss"]:.2f} GB</td>'
-               f'<td class="l cpu">{esc(r["cpu"])}</td>' if measured else "<td>–</td>" * 6 + '<td class="l">–</td>')
+               f'<td>{r["spread"]}</td><td>{r["rounds"]}</td><td>{instructions}</td><td>{r["cpu_time"]:.2f} s</td><td>{r["rss"]:.2f} GB</td>'
+               f'<td class="l cpu">{esc(r["cpu"])}</td>' if measured else "<td>–</td>" * 7 + '<td class="l">–</td>')
             + "</tr>")
     return "".join(out) + "</tbody></table></div>"
 
@@ -246,7 +249,7 @@ def main():
         '<section id="method"><h2 class="serif">The Rite of Measurement</h2><div class="cards">'
         '<div><i class="serif">I.</i><h3>One Machine</h3><p>For each test, all checkers run on the same runner, never at the same time.</p></div>'
         '<div><i class="serif">II.</i><h3>One Pass First</h3><p>Each checker currently runs once per test. Repeated rounds rotate the order and report the median and spread.</p></div>'
-        '<div><i class="serif">III.</i><h3>Wall Time</h3><p>Free runners expose no instruction counter, so ranking uses measured wall time.</p></div>'
+        '<div><i class="serif">III.</i><h3>Wall Time</h3><p>Ranking uses measured wall time. User-space instruction counts are shown where the runner provides them.</p></div>'
         '<div><i class="serif">IV.</i><h3>Open Record</h3><p>CPU model, run log and raw data are published with the results.</p></div>'
         "</div></section>",
         '<footer>Independent measurement, not the official Lean Kernel Arena; numbers are not comparable with it. Derived from '
