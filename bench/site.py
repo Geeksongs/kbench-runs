@@ -35,6 +35,8 @@ a:focus-visible,button:focus-visible{outline:2px solid #c3b5ff;outline-offset:3p
 .muted{color:#9b97b5}
 header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;padding:28px 0;border-bottom:1px solid #1d1b2b}
 .brand{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.brand b{font-size:22px;font-weight:500}
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px 24px;margin:0;padding:0;list-style:none;font-size:13px;line-height:1.6;color:#9b97b5}
+.legend li{display:flex;gap:10px}.legend span{flex:0 0 22px;text-align:center}.legend b{font-weight:500;color:#e9e7f2}
 .badge{font-size:11px;border:1px solid #4a4020;color:#f2d58a;border-radius:999px;padding:3px 10px}
 nav{display:flex;flex-wrap:wrap;gap:28px;font-size:14px}
 .hero{display:flex;flex-wrap:wrap;align-items:center;gap:48px}
@@ -250,6 +252,27 @@ def summary_table(metas, results):
     return "".join(out) + "</tbody></table></div>"
 
 
+LEGEND = [
+    ("✋", "Invalid Proofs", "tests that a sound checker must reject."),
+    ("👍", "Valid Proofs", "tests that a complete checker must accept."),
+    ("🤷", "Either", "corner cases where accepting and rejecting are both fine; not scored."),
+    ("✅", "Correct", "the expected answer; under 🤷, any answer."),
+    ("❌", "Wrong", "under ✋ an invalid proof was accepted; under 👍 a valid proof was rejected."),
+    ("🚫", "Declined", "the checker declined, crashed or timed out."),
+    ("⏱️", "Mathlib Time", "virtual CPU time on mathlib: instructions at 6.0 G per second. Lower is faster."),
+    ("🧠", "Peak Memory", "largest resident memory while checking mathlib. Lower is better."),
+]
+MARK = ('<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke="#c3b5ff" stroke-width="1.2">'
+        '<circle cx="13" cy="13" r="11.5"/><circle cx="13" cy="13" r="5.5"/><path d="M13 1.5v23"/></svg>')
+FAVICON = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26' fill='none' stroke='%23c3b5ff' "
+           "stroke-width='1.6'%3E%3Ccircle cx='13' cy='13' r='11.5'/%3E%3Ccircle cx='13' cy='13' r='5.5'/%3E%3Cpath d='M13 1.5v23'/%3E%3C/svg%3E")
+
+
+def legend():
+    items = "".join(f"<li><span>{icon}</span><div><b>{name}</b> — {text}</div></li>" for icon, name, text in LEGEND)
+    return f'<ul class="legend">{items}</ul>'
+
+
 def main():
     source, out = Path(sys.argv[1]), Path(sys.argv[2])
     metas, results = {}, []
@@ -274,10 +297,11 @@ def main():
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         '<meta http-equiv="refresh" content="300">'
         '<title>Lean Kernel Arena — Unofficial Rerun</title>'
+        f'<link rel="icon" href="{FAVICON}">'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400;1,500'
         '&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap">'
         f'<style>{CSS}</style></head><body><div class="page">',
-        '<header><div class="brand"><b class="serif">Lean Kernel Arena</b><span class="badge">Unofficial Rerun</span></div>'
+        '<header><div class="brand">' + MARK + '<b class="serif">Lean Kernel Arena</b><span class="badge">Unofficial Rerun</span></div>'
         f'<nav><a href="#ranking">Ranking</a><a href="#board">Per Test</a><a href="#method">Method</a>{source_link}'
         '<a href="https://arena.lean-lang.org/">Official Arena</a></nav></header>',
         '<div class="hero"><div><div class="mono muted" style="font-size:12px;letter-spacing:.18em">'
@@ -291,6 +315,7 @@ def main():
         orbit(timed["mathlib"]), "</div>",
         '<section id="ranking"><h2 class="serif">The Leaderboard</h2>',
         summary_table(metas, results),
+        legend(),
         '<p class="note">Scored like the official arena: first by wrongly accepted invalid proofs (✋ ❌), then by wrongly rejected '
         'valid proofs (👍 ❌), then by mathlib virtual time (⏱️), then by declined tests (🚫). Virtual time is the instruction count '
         'at 6.0 G instructions per second. A rank appears once a checker has finished every test group. '
