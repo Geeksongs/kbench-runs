@@ -13,6 +13,9 @@ CHECKERS = {
     "nano-lean": "Rust", "gruszka": "Rust", "mathgraph": "Rust", "sokonanoda": "Rust", "pestka": "Aver",
     "kefir": "Rust", "kefir-wasm": "Rust → Wasm", "con-ron": "Rust", "con-ron-stream": "Rust",
     "con-agua": "x86 Assembly",
+    "nanobruijn": "Rust", "nanoda": "Rust", "con-leche": "Lean", "pestka-wasm": "Aver → Wasm", "official-nightly": "C++",
+    "eink0rn": "Haskell", "official": "C++", "ind-models": "Lean", "kiota": "Rust", "tenet": "C#",
+    "anonymous-kernel-x": "Closed Source",
 }
 # test, runner group, tab label
 TIMED = [("mathlib", "mathlib", "Mathlib"), ("cslib", "cslib", "CSLib"),
@@ -23,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 esc = lambda v: html.escape(str(v))
 # Display form of a checker name: nano-lean -> Nano-Lean
 title = lambda name: "-".join(part.capitalize() for part in name.split("-"))
-display = title
+display = lambda name: "Anonymous Kernel X" if name == "anonymous-kernel-x" else title(name)
 
 CSS = """
 *{box-sizing:border-box}
@@ -199,7 +202,7 @@ def timed_table(rows):
             cells, cpu = ["–"] * len(head), "–"
         out.append(
             f'<tr{" class=first" if ranked and index == 1 else ""}><td class="rank">{rank}</td>'
-            f'<td class="l name"><b>{esc(title(r["checker"]))}</b><span>{esc(CHECKERS[r["checker"]])} · {esc(r["state"])}</span></td>'
+            f'<td class="l name"><b>{esc(display(r["checker"]))}</b><span>{esc(CHECKERS[r["checker"]])} · {esc(r["state"])}</span></td>'
             f'<td class="track">{bar}</td><td class="big">{cells[0]}</td>'
             + "".join(f"<td>{c}</td>" for c in cells[1:]) + f'<td class="l cpu">{cpu}</td></tr>')
     return "".join(out) + "</tbody></table></div>"
@@ -208,8 +211,9 @@ def timed_table(rows):
 def orbit(rows):
     """One spoke per checker in rank order. Distance from the core shows the RANK (equal steps), so that
     every checker stays distinguishable; the measured time is written next to each name."""
-    ranked = [r for r in rows if r["ok"] and r.get("instructions")]
-    caption = ("Distance Shows Rank, Not Time · Closer to the Core Is Faster" if ranked
+    # The ten fastest only: more spokes would make the labels collide
+    ranked = [r for r in rows if r["ok"] and r.get("instructions")][:10]
+    caption = ("Ten Fastest · Distance Shows Rank, Not Time" if ranked
                else "Awaiting the First Mathlib Results")
     cx, cy, first, last, rim, labels_at = 520, 400, 58, 292, 292, 330
     n = max(len(ranked), 3)
@@ -321,6 +325,8 @@ def summary_table(metas, results):
         c, checker = r["count"], r["checker"]
         state = ("Build Failed" if r["failed"] else "Pending" if not r["total"]
                  else "" if r["complete"] else "Running")
+        if checker == "anonymous-kernel-x":
+            state = f"Closed Source{' · ' + state if state else ''}"
         first = r["complete"] and index == 1
 
         def counted(good, wrong, declined):
@@ -340,7 +346,7 @@ def summary_table(metas, results):
         rate_class = "" if r["rate"] is None else "good" if r["rate"] == 100 else "warn"
         instructions = f'{r["instructions"] / 1e9:,.0f} G' if r["instructions"] else "–"
         out.append(f'<tr{" class=first" if first else ""}><td class="rank">{index if r["complete"] else "–"}</td>'
-                   f'<td class="l name"><b>{esc(title(checker))}</b><span>{state}</span></td>'
+                   f'<td class="l name"><b>{esc(display(checker))}</b><span>{state}</span></td>'
                    + barred(r["instructions"], longest, time, "time")
                    + barred(r["memory"], largest, memory, "mem")
                    + counted("rr", "rw", "rd") + counted("ar", "aw", "ad") + counted("er", None, "ed")
@@ -372,7 +378,7 @@ def history(current, repo):
             n = r.get("instructions", 0)
             cells = [duration(n / RATE) if n else "–", f"{n / 1e9:.1f} G" if n else "–", duration(r["wall_time"]),
                      duration(r["cpu_time"]), f'{r["max_rss"] / 1e9:.1f} GB']
-            rows.append(f'<tr><td class="l">{esc(LABELS.get(r["test"], r["test"]))}</td><td class="l">{esc(title(r["checker"]))}</td>'
+            rows.append(f'<tr><td class="l">{esc(LABELS.get(r["test"], r["test"]))}</td><td class="l">{esc(display(r["checker"]))}</td>'
                         f'<td class="l">{esc(r["status"].title())}</td>' + "".join(f"<td>{c}</td>" for c in cells)
                         + f'<td class="l cpu">{esc(cpus.get((r["group"], r["round"]), "–"))}</td></tr>')
         date = min((r.get("date", "") for r in data["results"]), default="")
@@ -391,15 +397,30 @@ def history(current, repo):
             'instruction counter.</p>' + "".join(blocks) + "</section>")
 
 
-def main():
-    source, out = Path(sys.argv[1]), Path(sys.argv[2])
-    metas, results = {}, []
+def collect(source, run_id):
+    """The ranked runs kept in history/, results measured elsewhere (external/), then the run just downloaded."""
+    ranked = ROOT / "bench" / "ranked-runs.txt"
+    kept = [ROOT / "history" / f"{i}.json" for i in (ranked.read_text().split() if ranked.exists() else []) if i != run_id]
+    sets = [json.loads(f.read_text()) for f in kept + sorted((ROOT / "external").glob("*.json")) if f.exists()]
+    current = {"runs": {}, "results": []}
     for meta_file in sorted(source.rglob("meta.json")):
         meta = json.loads(meta_file.read_text())
-        metas.setdefault(meta["group"], []).append(meta)
+        current["runs"].setdefault(meta["group"], []).append(meta)
         for file in sorted(meta_file.parent.glob("*.json")):
             if file.name != "meta.json":
-                results.append(dict(json.loads(file.read_text()), group=meta["group"], round=meta["round"]))
+                current["results"].append(dict(json.loads(file.read_text()), group=meta["group"], round=meta["round"]))
+    metas, results = {}, {}
+    for data in sets + [current]:
+        for group, ms in data["runs"].items():
+            metas.setdefault(group, []).extend(ms)
+        for r in data["results"]:
+            results[(r["group"], r["round"], r["checker"], r["test"])] = r
+    return metas, list(results.values())
+
+
+def main():
+    source, out = Path(sys.argv[1]), Path(sys.argv[2])
+    metas, results = collect(source, os.environ.get("SOURCE_RUN_ID", ""))
 
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     run_id = os.environ.get("SOURCE_RUN_ID", "")
@@ -426,7 +447,7 @@ def main():
         '<section id="v-ranking">'
         '<div class="hero"><div><div class="mono muted eyebrow">Same-Machine Rerun · Lean 4 Proof Checkers</div>'
         '<h1 class="serif">Lean Kernel <em>Arena</em></h1>'
-        '<p class="lead">Ten proof checkers verify the same theorems, one after another on one machine. '
+        f'<p class="lead">{len(CHECKERS)} proof checkers verify the same theorems, one at a time on the same CPU model. '
         'Correctness is ranked first, then time.</p>'
         f'<div class="stats"><div><b class="serif">{len(CHECKERS)}</b><span>Checkers</span></div>'
         f'<div><b class="serif">{planned}</b><span>Round{"s" if planned > 1 else ""} per Large Test</span></div>'
@@ -446,15 +467,16 @@ def main():
         '<p class="note">Ranked by virtual time. Wall and CPU time are measured on the runner named in the last column.</p></section>',
         '<div id="v-history" hidden>', history(run_id, repo) or '<p class="note">No earlier runs yet.</p>', "</div>",
         '<section id="v-method" hidden><h2 class="serif">The Rite of Measurement</h2><div class="cards">'
-        '<div><i class="serif">I.</i><h3>One Machine</h3><p>For each test, all checkers run on the same runner, never at the same time.</p></div>'
-        f'<div><i class="serif">II.</i><h3>{planned} Round{"s" if planned > 1 else ""}</h3><p>Ten checkers, built and measured one at a time. Repeated rounds rotate the order and report the median.</p></div>'
+        '<div><i class="serif">I.</i><h3>One CPU Model</h3><p>All results come from runners with the same processor. Checkers are never run at the same time on a runner.</p></div>'
+        f'<div><i class="serif">II.</i><h3>{planned} Round{"s" if planned > 1 else ""}</h3><p>Checkers are built and measured one at a time. Repeated rounds rotate the order and report the median.</p></div>'
         '<div><i class="serif">III.</i><h3>Virtual Time</h3><p>As in the official arena: instructions at 6.0 G per second. Only runners with a hardware counter are used.</p></div>'
         '<div><i class="serif">IV.</i><h3>Official Scoring</h3><p>Wrongly accepted proofs, then wrongly rejected ones, then mathlib time, then declines. '
         'std and navier-stokes-euler are not run here.</p></div></div>'
         '</section>',
         '<footer>Unofficial rerun, not affiliated with the official Lean Kernel Arena: same scoring rules, different hardware, '
         'fewer tests. Derived from <a href="https://github.com/leanprover/lean-kernel-arena">leanprover/lean-kernel-arena</a> '
-        '(Apache 2.0).</footer>',
+        '(Apache 2.0). Anonymous Kernel X is closed source and measured separately on the same CPU model; '
+        'others cannot reproduce its result.</footer>',
         f"</div><script>{JS}</script></body></html>",
     ]
 
