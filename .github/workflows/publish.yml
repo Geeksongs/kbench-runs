@@ -8,7 +8,7 @@ on:
         default: ''
 
 permissions:
-  contents: read
+  contents: write # to archive results in history/
   actions: read
   pages: write
   id-token: write
@@ -35,6 +35,17 @@ jobs:
           if [ -n "$SOURCE_RUN_ID" ]; then
             gh run download "$SOURCE_RUN_ID" --pattern 'results-*' --dir _data || echo "no results yet"
           fi
+      - name: Archive results
+        run: |
+          [ -n "$SOURCE_RUN_ID" ] || exit 0
+          ./bench/archive.py _data "$SOURCE_RUN_ID"
+          git add history 2>/dev/null || exit 0
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm "Archive results of run $SOURCE_RUN_ID"
+          git pull -q --rebase origin main
+          git push -q origin HEAD:main
       - run: ./bench/site.py _data _site
       - uses: actions/upload-pages-artifact@v5
         with:

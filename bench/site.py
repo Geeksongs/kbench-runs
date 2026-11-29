@@ -37,6 +37,8 @@ header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:cen
 .brand{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.brand b{font-size:22px;font-weight:500}
 .legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px 24px;margin:0;padding:0;list-style:none;font-size:13px;line-height:1.6;color:#9b97b5}
 .legend li{display:flex;gap:10px}.legend span{flex:0 0 22px;text-align:center}.legend b{font-weight:500;color:#e9e7f2}
+details{border:1px solid #1d1b2b;border-radius:14px;background:#0b0a12}
+summary{cursor:pointer;padding:18px 20px;font-size:14px;min-height:44px}details .wrap{border:0;border-top:1px solid #1d1b2b;border-radius:0}
 .badge{font-size:11px;border:1px solid #4a4020;color:#f2d58a;border-radius:999px;padding:3px 10px}
 nav{display:flex;flex-wrap:wrap;gap:28px;font-size:14px}
 .hero{display:flex;flex-wrap:wrap;align-items:center;gap:48px}
@@ -273,6 +275,39 @@ def legend():
     return f'<ul class="legend">{items}</ul>'
 
 
+def history(current, repo):
+    """Every earlier run that produced results, newest first; nothing is ever dropped."""
+    blocks = []
+    for file in sorted((ROOT / "history").glob("*.json"), reverse=True):
+        data = json.loads(file.read_text())
+        if data["run_id"] == current:
+            continue
+        cpus = {(g, m["round"]): m["cpu_model"] for g, ms in data["runs"].items() for m in ms}
+        timed = [r for r in data["results"] if r["group"] != "small"]
+        rows = []
+        for r in sorted(timed, key=lambda r: (r["test"], r["wall_time"])):
+            n = r.get("instructions", 0)
+            cells = [duration(n / RATE) if n else "–", f"{n / 1e9:.1f} G" if n else "–", duration(r["wall_time"]),
+                     duration(r["cpu_time"]), f'{r["max_rss"] / 1e9:.1f} GB']
+            rows.append(f'<tr><td class="l">{esc(r["test"])}</td><td class="l">{esc(title(r["checker"]))}</td>'
+                        f'<td class="l">{esc(r["status"].title())}</td>' + "".join(f"<td>{c}</td>" for c in cells)
+                        + f'<td class="l cpu">{esc(cpus.get((r["group"], r["round"]), "–"))}</td></tr>')
+        date = min((r.get("date", "") for r in data["results"]), default="")
+        link = (f' · <a href="https://github.com/{esc(repo)}/blob/main/history/{esc(file.name)}">Full Data</a>' if repo else "")
+        others = len(data["results"]) - len(timed)
+        blocks.append(
+            f'<details{" open" if not blocks else ""}><summary class="mono">{esc(date)} · Run {esc(data["run_id"])} · '
+            f'{len(timed)} timed results' + (f", {others} correctness results" if others else "") + f'{link}</summary>'
+            '<div class="wrap"><table><thead><tr><th class="l">Test</th><th class="l">Checker</th><th class="l">Result</th>'
+            '<th>Virtual Time ⏱️</th><th>Instructions</th><th>Wall Time</th><th>CPU Time</th><th>Peak Memory 🧠</th>'
+            '<th class="l">CPU Model</th></tr></thead><tbody>' + "".join(rows) + "</tbody></table></div></details>")
+    if not blocks:
+        return ""
+    return ('<section id="history"><h2 class="serif">History</h2><p class="note">Earlier runs, kept as measured. They are not '
+            'part of the ranking above: runs may use different machines and settings. A dash means that runner had no '
+            'instruction counter.</p>' + "".join(blocks) + "</section>")
+
+
 def main():
     source, out = Path(sys.argv[1]), Path(sys.argv[2])
     metas, results = {}, []
@@ -302,7 +337,7 @@ def main():
         '&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap">'
         f'<style>{CSS}</style></head><body><div class="page">',
         '<header><div class="brand">' + MARK + '<b class="serif">Lean Kernel Arena</b><span class="badge">Unofficial Rerun</span></div>'
-        f'<nav><a href="#ranking">Ranking</a><a href="#board">Per Test</a><a href="#method">Method</a>{source_link}'
+        f'<nav><a href="#ranking">Ranking</a><a href="#board">Per Test</a><a href="#history">History</a><a href="#method">Method</a>{source_link}'
         '<a href="https://arena.lean-lang.org/">Official Arena</a></nav></header>',
         '<div class="hero"><div><div class="mono muted" style="font-size:12px;letter-spacing:.18em">'
         'Unofficial Same-Machine Rerun · Lean 4 Proof Checkers</div>'
@@ -329,6 +364,7 @@ def main():
     parts += [
         '<p class="note">Ranked by virtual time. Wall and CPU time are measured on the runner named in the last column. '
         f'Page updated {now}{log} · <a href="results.json">Raw Data</a></p></section>',
+        history(run_id, repo),
         '<section id="method"><h2 class="serif">The Rite of Measurement</h2><div class="cards">'
         '<div><i class="serif">I.</i><h3>One Machine</h3><p>For each test, all checkers run on the same runner, never at the same time.</p></div>'
         '<div><i class="serif">II.</i><h3>One Pass First</h3><p>Each checker currently runs once per test. Repeated rounds rotate the order and report the median.</p></div>'
