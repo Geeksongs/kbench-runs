@@ -120,13 +120,13 @@ table:not(.score) td.track{width:16%;min-width:90px}table:not(.score) td.cpu{whi
 .hero h1{white-space:nowrap;font-size:clamp(34px,5.6vw,76px)}.hero svg{max-width:440px}.eyebrow{font-size:12px;letter-spacing:.18em}
 .hero>div{flex:1 1 500px}.hero figure{flex:1 1 640px;gap:4px}.hero svg{width:100%;max-width:720px;height:auto}
 .hero figcaption{font-family:Inter,sans-serif;font-size:13px}
-.hero figure.radar{flex:1 1 700px;position:relative;gap:6px;padding:14px 8px 10px;font-family:'Chakra Petch',sans-serif;
+.hero figure.radar{flex:0 1 590px;position:relative;gap:6px;padding:14px 8px 10px;font-family:'Chakra Petch',sans-serif;
 background:repeating-linear-gradient(0deg,rgba(143,107,255,.07) 0 1px,transparent 1px 4px),#05040b;
 --c:#2ef2ff;background-origin:border-box}
 .radar::before,.radar::after{content:"";position:absolute;width:34px;height:34px;border:2px solid var(--c);opacity:.8}
 .radar::before{top:0;left:0;border-right:0;border-bottom:0}.radar::after{bottom:0;right:0;border-left:0;border-top:0}
 .radar .hud{display:flex;justify-content:space-between;width:100%;padding:0 18px;font-size:13px;letter-spacing:.16em;color:#2ef2ff}
-.radar .hud span+span{color:#b9a8ff}.hero .radar svg{max-width:820px;font-family:'Chakra Petch',sans-serif}
+.radar .hud span+span{color:#b9a8ff}.hero .radar svg{max-width:564px;font-family:'Chakra Petch',sans-serif}
 .radar figcaption{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#b9a8ff;text-align:center}
 .radar .sweep,.radar .dash{transform-origin:520px 400px}.radar .sweep{animation:spin 5s linear infinite}
 .radar .dash{animation:spin 60s linear infinite reverse}.radar .pulse{animation:pulse 2.2s ease-out infinite}
@@ -223,7 +223,7 @@ def orbit(rows):
     colors = ["#ffe27a", "#2ef2ff", "#5cc8ff", "#8f8bff", "#a86bff", "#c256f0", "#e243e0", "#ff2fd0"]
     color = lambda i: colors[0] if i == 0 else colors[1 + round(6 * (i - 1) / max(n - 2, 1))]
     out = [
-        '<svg viewBox="-6 16 1052 766" role="img" aria-label="Radar chart ranking checkers by mathlib virtual time; '
+        '<svg viewBox="-76 6 1192 786" role="img" aria-label="Radar chart ranking checkers by mathlib virtual time; '
         'distance from the core shows rank"><defs>'
         '<radialGradient id="core" gradientUnits="userSpaceOnUse" cx="520" cy="400" r="330"><stop offset="0" stop-color="#7b2cff" '
         'stop-opacity="0.45"/><stop offset="0.55" stop-color="#1b1147" stop-opacity="0.35"/><stop offset="1" stop-color="#05040b" '
@@ -252,18 +252,18 @@ def orbit(rows):
         if i == 0:
             out.append(f'<circle class="pulse" cx="{x:.1f}" cy="{y:.1f}" r="14" fill="none" stroke="#ffe27a" stroke-width="2" '
                        f'style="transform-origin:{x:.1f}px {y:.1f}px"/>')
-        out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{14 if i == 0 else 12}" fill="{"#ffe27a" if i == 0 else "#05040b"}" '
-                   f'stroke="{color(i)}" stroke-width="2.5" filter="url(#glow)"/><text x="{x:.1f}" y="{y + 5:.1f}" text-anchor="middle" '
-                   f'font-size="14" font-weight="700" fill="{"#05040b" if i == 0 else "#ffffff"}">{i + 1}</text>')
+        out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{18 if i == 0 else 15}" fill="{"#ffe27a" if i == 0 else "#05040b"}" '
+                   f'stroke="{color(i)}" stroke-width="2.5" filter="url(#glow)"/><text x="{x:.1f}" y="{y + 7:.1f}" text-anchor="middle" '
+                   f'font-size="19" font-weight="700" fill="{"#05040b" if i == 0 else "#ffffff"}">{i + 1}</text>')
     out.append('<circle cx="520" cy="400" r="3" fill="#ffffff"/>')
     for i, r in enumerate(ranked):
         cos, sin = math.cos(angle(i)), math.sin(angle(i))
         x, y = at(labels_at, i)
         anchor = "start" if cos > 0.2 else "end" if cos < -0.2 else "middle"
-        y += -20 if sin < -0.9 else 14 if sin > 0.9 else -2
-        out.append(f'<text x="{x:.1f}" y="{y:.1f}" text-anchor="{anchor}" font-size="24" font-weight="700" '
+        y += -24 if sin < -0.9 else 18 if sin > 0.9 else -4
+        out.append(f'<text x="{x:.1f}" y="{y:.1f}" text-anchor="{anchor}" font-size="29" font-weight="700" '
                    f'fill="{"#ffe27a" if i == 0 else "#f4f1ff"}">{esc(display(r["checker"]))}</text>'
-                   f'<text x="{x:.1f}" y="{y + 25:.1f}" text-anchor="{anchor}" font-size="20" font-weight="500" '
+                   f'<text x="{x:.1f}" y="{y + 29:.1f}" text-anchor="{anchor}" font-size="24" font-weight="500" '
                    f'fill="{color(i)}">{duration(r["instructions"] / RATE)}</text>')
     cpus = ", ".join(sorted({short_cpu(r["cpu"]) for r in ranked}))
     return ('<figure class="radar">'
