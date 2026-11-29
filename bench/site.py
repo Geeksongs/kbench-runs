@@ -5,7 +5,6 @@ import html
 import json
 import math
 import os
-import re
 import statistics
 import sys
 from pathlib import Path
@@ -39,6 +38,8 @@ header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:cen
 .legend li{display:flex;gap:10px}.legend span{flex:0 0 22px;text-align:center}.legend b{font-weight:500;color:#e9e7f2}
 details{border:1px solid #1d1b2b;border-radius:14px;background:#0b0a12}
 summary{cursor:pointer;padding:18px 20px;font-size:14px;min-height:44px}details .wrap{border:0;border-top:1px solid #1d1b2b;border-radius:0}
+.glance div b{font-family:'Cormorant Garamond',Georgia,serif;font-weight:500;font-size:30px}
+.glance span{font-size:12px;color:#9b97b5}
 .badge{font-size:11px;border:1px solid #4a4020;color:#f2d58a;border-radius:999px;padding:3px 10px}
 nav{display:flex;flex-wrap:wrap;gap:28px;font-size:14px}
 .hero{display:flex;flex-wrap:wrap;align-items:center;gap:48px}
@@ -93,14 +94,6 @@ def duration(seconds):
     if seconds >= 3600:
         return f"{seconds / 3600:.3g} h"
     return f"{seconds / 60:.3g} min" if seconds >= 60 else f"{seconds:.3g} s"
-
-
-def version(checker):
-    text = (ROOT / "checkers" / f"{checker}.yaml").read_text()
-    fields = dict(re.findall(r'^(version|ref|rev):\s*"?([^"\n]+)"?\s*$', text, re.M))
-    rev = fields.get("rev", "")[:7]
-    name = fields.get("version") or (fields.get("ref") if fields.get("ref", "").startswith("v") else "")
-    return f"{name} ({rev})" if name and name != rev else rev
 
 
 def timed_rows(test, group, metas, results):
@@ -223,7 +216,6 @@ def score(checker, metas, results):
 def summary_table(metas, results):
     rows = sorted((score(c, metas, results) for c in CHECKERS), key=lambda r: r["key"])
     out = ['<div class="wrap"><table class="score"><thead><tr><th class="l" rowspan="2">Rank</th><th class="l" rowspan="2">Checker</th>'
-           '<th class="l" rowspan="2">Version</th>'
            '<th class="group" colspan="3" title="Invalid proofs, expected to be rejected">✋<small>Invalid Proofs</small></th>'
            '<th class="group" colspan="3" title="Valid proofs, expected to be accepted">👍<small>Valid Proofs</small></th>'
            '<th class="group" colspan="2" title="No expected outcome">🤷<small>Either</small></th>'
@@ -249,7 +241,7 @@ def summary_table(metas, results):
         first = " class=first" if r["complete"] and index == 1 else ""
         out.append(f'<tr{first}><td class="rank">{f"{index:02d}" if r["complete"] else "–"}</td>'
                    f'<td class="l name"><b>{esc(title(checker))}</b><span>{state}</span></td>'
-                   f'<td class="l">{esc(version(checker))}</td>' + "".join(cells)
+                   "".join(cells)
                    + f'<td class="big gl">{time}</td><td>{memory}</td></tr>')
     return "".join(out) + "</tbody></table></div>"
 
@@ -273,6 +265,32 @@ FAVICON = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox
 def legend():
     items = "".join(f"<li><span>{icon}</span><div><b>{name}</b> — {text}</div></li>" for icon, name, text in LEGEND)
     return f'<ul class="legend">{items}</ul>'
+
+
+def glance(metas, results):
+    """The conclusions a reader wants first, from what has been measured so far."""
+    rows = [score(c, metas, results) for c in CHECKERS]
+    tested = [r for r in rows if r["total"]]
+    timed = [r for r in rows if r["instructions"] and not r["count"]["rw"] and not r["count"]["aw"]]
+    if not tested:
+        return ""
+    cards = []
+    if timed:
+        timed.sort(key=lambda r: r["instructions"])
+        first = timed[0]
+        lead = (f' {timed[1]["instructions"] / first["instructions"]:.2f}× faster than {title(timed[1]["checker"])}.'
+                if len(timed) > 1 else "")
+        cards.append(("Fastest on Mathlib", title(first["checker"]),
+                      f'{duration(first["instructions"] / RATE)} virtual time.{lead}'))
+        light = min(timed, key=lambda r: r["memory"])
+        cards.append(("Least Memory on Mathlib", title(light["checker"]), f'{light["memory"]:.1f} GB at peak.'))
+    wrong = [title(r["checker"]) for r in tested if r["count"]["rw"] or r["count"]["aw"]]
+    cards.append(("Wrong Answers", ", ".join(wrong) if wrong else "None So Far",
+                  f"Over the tests finished by {len(tested)} of {len(CHECKERS)} checkers."))
+    note = f"Mathlib comparisons cover {len(timed)} of {len(CHECKERS)} checkers so far, among those with no wrong answer."
+    return ('<div class="cards glance">' + "".join(
+        f'<div><span>{esc(head)}</span><b>{esc(value)}</b><p>{esc(text)}</p></div>' for head, value, text in cards)
+        + f'</div><p class="note">{note}</p>')
 
 
 def history(current, repo):
@@ -349,6 +367,7 @@ def main():
         '<div><b class="serif">0</b><span>Concurrent Runs</span></div></div></div>',
         orbit(timed["mathlib"]), "</div>",
         '<section id="ranking"><h2 class="serif">The Leaderboard</h2>',
+        glance(metas, results),
         summary_table(metas, results),
         legend(),
         '<p class="note">Scored like the official arena: first by wrongly accepted invalid proofs (✋ ❌), then by wrongly rejected '
