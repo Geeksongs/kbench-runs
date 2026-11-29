@@ -21,6 +21,8 @@ TIMED = [("mathlib", "mathlib", "Mathlib"), ("cslib", "cslib", "CSLib"),
 COLUMNS = ["Bad: Rejected ✔", "Bad: Accepted ✘", "Good: Accepted ✔", "Good: Rejected ✘",
            "No Expected Outcome", "Declined", "Error / Timeout"]
 esc = lambda v: html.escape(str(v))
+# Display form of a checker name: nano-lean -> Nano-Lean
+title = lambda name: "-".join(part.capitalize() for part in name.split("-"))
 
 CSS = """
 *{box-sizing:border-box}
@@ -130,7 +132,7 @@ def timed_table(rows):
         bar = f'<span class="fill" style="width:{100 * r["wall"] / worst:.1f}%"></span>' if measured and worst else ""
         out.append(
             f'<tr{" class=first" if r["ok"] and index == 1 else ""}><td class="rank">{rank}</td>'
-            f'<td class="l name"><b>{esc(r["checker"])}</b><span>{esc(CHECKERS[r["checker"]])} · {esc(r["state"])}</span></td>'
+            f'<td class="l name"><b>{esc(title(r["checker"]))}</b><span>{esc(CHECKERS[r["checker"]])} · {esc(r["state"])}</span></td>'
             f'<td class="track">{bar}</td>'
             + (f'<td class="big">{r["wall"]:.2f} s</td><td>{ratio}</td>'
                f'<td>{r["spread"]}</td><td>{r["rounds"]}</td><td>{r["cpu_time"]:.2f} s</td><td>{r["rss"]:.2f} GB</td>'
@@ -164,7 +166,7 @@ def orbit(rows):
             dy = -12 if anchor == "middle" else 4
             out.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{6 if i == 0 else 4.5}" fill="{color}"/>'
                        f'<text x="{x + dx:.0f}" y="{y + dy:.0f}" text-anchor="{anchor}" '
-                       f'fill="{color if i == 0 else "#b9b6cf"}">{esc(name)}</text>')
+                       f'fill="{color if i == 0 else "#b9b6cf"}">{esc(title(name))}</text>')
     caption = ("Mathlib Check Time · Closer to the Centre Is Faster" if ranked
                else "Awaiting the First Mathlib Results")
     return "<figure>" + "".join(out) + f'</svg><figcaption class="note">{caption}</figcaption></figure>'
@@ -186,7 +188,7 @@ def correctness_table(metas, results):
     for index, (_, checker, total, counts, state) in enumerate(rows, 1):
         cells = [total, *counts] if total else ["–"] * (len(COLUMNS) + 1)
         out.append(f'<tr><td class="rank">{f"{index:02d}" if total else "–"}</td>'
-                   f'<td class="l name"><b>{esc(checker)}</b><span>{"" if total else state}</span></td>'
+                   f'<td class="l name"><b>{esc(title(checker))}</b><span>{"" if total else state}</span></td>'
                    + "".join(f"<td>{c}</td>" for c in cells) + "</tr>")
     return "".join(out) + "</tbody></table></div>"
 
