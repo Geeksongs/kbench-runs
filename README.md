@@ -13,9 +13,11 @@ are unchanged.
 
 ## Method
 
-- The large tests (mathlib, cslib, navier-stokes-euler) each get one runner; init, std and
-  cedar share one. For each test all checkers run one after another, never concurrently,
-  three rounds in rotating order; medians and spread are reported.
+- The large tests (mathlib, cslib, navier-stokes-euler) each get one runner; init and
+  cedar share one. For each test all checkers run one after another, never concurrently.
+  The default is one round; up to three rounds in rotating order can be requested, and then
+  medians and spread are reported.
+- `std` is not measured for now.
 - The remaining tests run once and are scored for correctness only.
 - The CPU model and machine details are recorded with every round.
 - Free runners expose no hardware instruction counter, so ranking uses wall time.

@@ -6,6 +6,9 @@ on:
       checkers:
         description: Space-separated checker names
         default: nano-lean gruszka mathgraph sokonanoda pestka kefir kefir-wasm con-ron con-ron-stream con-agua
+      rounds:
+        description: Rounds for the timed tests (1, 2 or 3)
+        default: '1'
       require_cpu:
         description: Stop early unless the CPU model contains this text (empty = any)
         default: ''
@@ -22,17 +25,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { group: mathlib, tests: mathlib, rounds: 3 }
-          - { group: cslib, tests: cslib, rounds: 3 }
-          - { group: navier-stokes-euler, tests: navier-stokes-euler, rounds: 3 }
-          - { group: medium, tests: init std cedar, rounds: 3 }
-          - { group: small, tests: '*', rounds: 1 }
+          - { group: mathlib, tests: mathlib }
+          - { group: cslib, tests: cslib }
+          - { group: navier-stokes-euler, tests: navier-stokes-euler }
+          - { group: medium, tests: init cedar }
+          - { group: small, tests: '*' }
     env:
       CHECKERS: ${{ inputs.checkers }}
       REQUIRE_CPU: ${{ inputs.require_cpu }}
       GROUP: ${{ matrix.group }}
       TESTS: ${{ matrix.tests }}
-      ROUNDS: ${{ matrix.rounds }}
+      ROUNDS: ${{ matrix.group == 'small' && '1' || inputs.rounds }}
     defaults:
       run:
         shell: bash
@@ -98,27 +101,27 @@ jobs:
           path: _rounds/${{ matrix.group }}-r1
 
       - name: Round 2
-        if: matrix.rounds >= 2
+        if: matrix.group != 'small' && fromJSON(inputs.rounds) >= 2
         run: |
           set -f
           ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --round 2 --rounds "$ROUNDS"
         shell: 'nix develop -c bash -euo pipefail {0}'
 
       - uses: actions/upload-artifact@v7
-        if: matrix.rounds >= 2
+        if: matrix.group != 'small' && fromJSON(inputs.rounds) >= 2
         with:
           name: results-${{ matrix.group }}-r2
           path: _rounds/${{ matrix.group }}-r2
 
       - name: Round 3
-        if: matrix.rounds >= 3
+        if: matrix.group != 'small' && fromJSON(inputs.rounds) >= 3
         run: |
           set -f
           ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --round 3 --rounds "$ROUNDS"
         shell: 'nix develop -c bash -euo pipefail {0}'
 
       - uses: actions/upload-artifact@v7
-        if: matrix.rounds >= 3
+        if: matrix.group != 'small' && fromJSON(inputs.rounds) >= 3
         with:
           name: results-${{ matrix.group }}-r3
           path: _rounds/${{ matrix.group }}-r3
