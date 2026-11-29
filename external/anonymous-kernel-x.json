@@ -1,0 +1,46 @@
+{
+ "runs": {
+  "medium": [
+   {
+    "group": "medium",
+    "round": 1,
+    "rounds": 1,
+    "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+    "logical_cpus": 2,
+    "failed_builds": []
+   }
+  ]
+ },
+ "results": [
+  {
+   "checker": "anonymous-kernel-x",
+   "test": "cedar",
+   "status": "error",
+   "correctness": "error",
+   "expected": "accept",
+   "exit_code": 127,
+   "wall_time": 0.005636028,
+   "cpu_time": 0.001599902,
+   "max_rss": 3100672,
+   "instructions": 5944038,
+   "date": "2026-11-29 04:07:29 UTC",
+   "group": "medium",
+   "round": 1
+  },
+  {
+   "checker": "anonymous-kernel-x",
+   "test": "init",
+   "status": "error",
+   "correctness": "error",
+   "expected": "accept",
+   "exit_code": 127,
+   "wall_time": 0.023134558000000003,
+   "cpu_time": 0.018334485,
+   "max_rss": 3100672,
+   "instructions": 5902033,
+   "date": "2026-11-29 04:07:28 UTC",
+   "group": "medium",
+   "round": 1
+  }
+ ]
+}
