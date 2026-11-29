@@ -3,7 +3,6 @@
 import datetime
 import html
 import json
-import math
 import os
 import statistics
 import sys
@@ -78,15 +77,33 @@ tr.first{background:#14110a}tr.first td.rank{color:#f2d58a}tr.first .fill{backgr
 .cards div{background:#0b0a12;padding:28px;display:flex;flex-direction:column;gap:12px}
 .cards i{font-size:28px;color:#c3b5ff}.cards p{margin:0;font-size:14px;line-height:1.65;color:#a9a6bf}
 footer{border-top:1px solid #1d1b2b;padding-top:28px;font-size:13px;line-height:1.7;color:#9b97b5}
+body{padding:0 20px 10px}.page{gap:10px}
+header{padding:10px 0}.brand b{font-size:20px}
+nav{gap:6px;align-items:center}nav a{padding:0 10px}
+nav button{min-height:36px;padding:0 14px;border:0;border-radius:999px;background:transparent;color:#b9b6cf;font:14px Inter,sans-serif;cursor:pointer}
+nav button[aria-pressed=true]{background:#c3b5ff;color:#0b0a12}
+[hidden]{display:none!important}section{gap:12px}h2{font-size:30px}
+.glance{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.cards.glance div{flex-direction:row;align-items:center;gap:16px;padding:10px 18px}
+.glance b{font-size:40px}.glance p{margin:0;display:flex;flex-direction:column;gap:2px;font-size:12px;color:#9b97b5}
+.glance strong{font-size:15px;color:#e9e7f2}
+.score th{padding:5px 8px}.score td{padding:0 8px;height:35px}
+.score th.group{font-size:15px}.score th.icon{font-size:15px;min-width:100px}.score th small{display:inline;margin-left:6px}
+.score th.icon small{display:block;margin-top:0}
+.score td.rank{font-size:22px}.score td.name b{display:inline;font-size:14px}.score td.name span{margin-left:10px}
+.score td.big{font-size:14px}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12px;color:#9b97b5}.key b{font-weight:500;color:#e9e7f2}
 """
 
 JS = """
-const buttons=[...document.querySelectorAll('.tabs button')];
-function show(id){if(!buttons.some(b=>b.dataset.tab===id))id=buttons[0].dataset.tab;
-for(const b of buttons){const on=b.dataset.tab===id;b.setAttribute('aria-pressed',on);
-document.getElementById('t-'+b.dataset.tab).hidden=!on}}
-for(const b of buttons)b.onclick=()=>{history.replaceState(null,'','#'+b.dataset.tab);show(b.dataset.tab)};
-show(location.hash.slice(1));
+function group(attr,prefix,hash){
+const buttons=[...document.querySelectorAll('['+attr+']')];
+function show(id){if(!buttons.some(b=>b.getAttribute(attr)===id))id=buttons[0].getAttribute(attr);
+for(const b of buttons){const on=b.getAttribute(attr)===id;b.setAttribute('aria-pressed',on);
+document.getElementById(prefix+b.getAttribute(attr)).hidden=!on}}
+for(const b of buttons)b.onclick=()=>{if(hash)history.replaceState(null,'','#'+b.getAttribute(attr));show(b.getAttribute(attr))};
+show(hash?location.hash.slice(1):'')}
+group('data-view','v-',true);group('data-tab','t-',false);
 """
 
 
@@ -152,37 +169,6 @@ def timed_table(rows):
     return "".join(out) + "</tbody></table></div>"
 
 
-def orbit(rows):
-    """Distance from the centre is proportional to the measured mathlib time."""
-    ranked = [r for r in rows if r["ok"] and r.get("instructions")]
-    out = ['<svg viewBox="-60 0 640 520" role="img" class="mono" aria-label="Orbit chart of mathlib virtual time: '
-           'faster checkers sit closer to the centre">',
-           '<g fill="none" stroke="#252238">']
-    out += [f'<circle cx="260" cy="260" r="{r}"/>' for r in (40, 90, 140, 190)]
-    out.append('<circle cx="260" cy="260" r="240" stroke-dasharray="2 6"/><path d="M260 8v504M8 260h504" stroke="#16141f"/></g>'
-               '<circle cx="260" cy="260" r="14" fill="#c3b5ff" opacity="0.12"/><circle cx="260" cy="260" r="3" fill="#e9e7f2"/>')
-    if ranked:
-        low, high = ranked[0]["instructions"], ranked[-1]["instructions"]
-        points = []
-        for i, r in enumerate(ranked):
-            angle = math.radians(-90 + 360 * i / len(CHECKERS))
-            radius = 40 + (200 * (r["instructions"] - low) / (high - low) if high > low else 0)
-            points.append((260 + radius * math.cos(angle), 260 + radius * math.sin(angle), math.cos(angle), r["checker"]))
-        out.append('<path d="M' + "L".join(f"{x:.0f} {y:.0f}" for x, y, _, _ in points) +
-                   '" fill="none" stroke="#c3b5ff" stroke-opacity="0.4"/>')
-        for i, (x, y, cos, name) in enumerate(points):
-            color = "#f2d58a" if i == 0 else "#c3b5ff"
-            anchor = "start" if cos > 0.2 else "end" if cos < -0.2 else "middle"
-            dx = 10 if anchor == "start" else -10 if anchor == "end" else 0
-            dy = -12 if anchor == "middle" else 4
-            out.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{6 if i == 0 else 4.5}" fill="{color}"/>'
-                       f'<text x="{x + dx:.0f}" y="{y + dy:.0f}" text-anchor="{anchor}" '
-                       f'fill="{color if i == 0 else "#b9b6cf"}">{esc(title(name))}</text>')
-    caption = ("Mathlib Virtual Time · Closer to the Centre Is Faster" if ranked
-               else "Awaiting the First Mathlib Results")
-    return "<figure>" + "".join(out) + f'</svg><figcaption class="note">{caption}</figcaption></figure>'
-
-
 def score(checker, metas, results):
     """The counts and the sort key of the official arena."""
     data = [r for r in results if r["checker"] == checker]
@@ -241,20 +227,15 @@ def summary_table(metas, results):
         first = " class=first" if r["complete"] and index == 1 else ""
         out.append(f'<tr{first}><td class="rank">{f"{index:02d}" if r["complete"] else "–"}</td>'
                    f'<td class="l name"><b>{esc(title(checker))}</b><span>{state}</span></td>'
-                   "".join(cells)
+                   + "".join(cells)
                    + f'<td class="big gl">{time}</td><td>{memory}</td></tr>')
     return "".join(out) + "</tbody></table></div>"
 
 
 LEGEND = [
-    ("✋", "Invalid Proofs", "tests that a sound checker must reject."),
-    ("👍", "Valid Proofs", "tests that a complete checker must accept."),
-    ("🤷", "Either", "corner cases where accepting and rejecting are both fine; not scored."),
-    ("✅", "Correct", "the expected answer; under 🤷, any answer."),
-    ("❌", "Wrong", "under ✋ an invalid proof was accepted; under 👍 a valid proof was rejected."),
-    ("🚫", "Declined", "the checker declined, crashed or timed out."),
-    ("⏱️", "Mathlib Time", "virtual CPU time on mathlib: instructions at 6.0 G per second. Lower is faster."),
-    ("🧠", "Peak Memory", "largest resident memory while checking mathlib. Lower is better."),
+    ("✋", "Invalid", "must be rejected"), ("👍", "Valid", "must be accepted"), ("🤷", "Either", "both answers fine"),
+    ("✅", "Correct", ""), ("❌", "Wrong", ""), ("🚫", "Declined", "or crashed, timed out"),
+    ("⏱️", "Mathlib Time", "virtual, lower is faster"), ("🧠", "Peak Memory", "on mathlib"),
 ]
 MARK = ('<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke="#c3b5ff" stroke-width="1.2">'
         '<circle cx="13" cy="13" r="11.5"/><circle cx="13" cy="13" r="5.5"/><path d="M13 1.5v23"/></svg>')
@@ -263,8 +244,7 @@ FAVICON = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox
 
 
 def legend():
-    items = "".join(f"<li><span>{icon}</span><div><b>{name}</b> — {text}</div></li>" for icon, name, text in LEGEND)
-    return f'<ul class="legend">{items}</ul>'
+    return '<div class="key">' + "".join(f"<span>{icon} <b>{name}</b> {text}</span>" for icon, name, text in LEGEND) + "</div>"
 
 
 def glance(metas, results):
@@ -287,7 +267,7 @@ def glance(metas, results):
     cards.append((f"Correctness · {len(tested)}/{len(CHECKERS)} Tested", f"{100 * len(sound) / len(tested):.0f}%",
                   "No Wrong Answer", "Share of Tested Checkers"))
     return '<div class="cards glance">' + "".join(
-        f'<div><span>{esc(head)}</span><b>{esc(value)}</b><strong>{esc(name)}</strong><span>{esc(text)}</span></div>'
+        f'<div><b>{esc(value)}</b><p><span>{esc(head)}</span><strong>{esc(name)}</strong><span>{esc(text)}</span></p></div>'
         for head, value, name, text in cards) + "</div>"
 
 
@@ -352,44 +332,34 @@ def main():
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400;1,500'
         '&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap">'
         f'<style>{CSS}</style></head><body><div class="page">',
-        '<header><div class="brand">' + MARK + '<b class="serif">Lean Kernel Arena</b><span class="badge">Unofficial Rerun</span></div>'
-        f'<nav><a href="#ranking">Ranking</a><a href="#board">Per Test</a><a href="#history">History</a><a href="#method">Method</a>{source_link}'
-        '<a href="https://arena.lean-lang.org/">Official Arena</a></nav></header>',
-        '<div class="hero"><div><div class="mono muted" style="font-size:12px;letter-spacing:.18em">'
-        'Unofficial Same-Machine Rerun · Lean 4 Proof Checkers</div>'
-        '<h1 class="serif">Lean Kernel<br><em>Arena</em></h1>'
-        '<p class="lead">Ten proof checkers verify the same theorems, one after another on one machine. '
-        'Correctness is ranked first, then time.</p>'
-        f'<div class="stats"><div><b class="serif">{len(CHECKERS)}</b><span>Checkers</span></div>'
-        f'<div><b class="serif">{planned}</b><span>Round{"s" if planned > 1 else ""} per Large Test</span></div>'
-        '<div><b class="serif">0</b><span>Concurrent Runs</span></div></div></div>',
-        orbit(timed["mathlib"]), "</div>",
-        '<section id="ranking"><h2 class="serif">The Leaderboard</h2>',
+        '<header><div class="brand">' + MARK + '<b class="serif">Lean Kernel Arena</b>'
+        '<span class="badge">Unofficial Rerun</span></div><nav>'
+        + "".join(f'<button type="button" data-view="{view}" aria-pressed="false">{label}</button>'
+                  for view, label in (("ranking", "Ranking"), ("tests", "Per Test"), ("history", "History"), ("method", "Method")))
+        + f'{source_link}<a href="https://arena.lean-lang.org/">Official Arena</a></nav></header>',
+        '<section id="v-ranking">',
         glance(metas, results),
         summary_table(metas, results),
         legend(),
-        '<p class="note">Scored like the official arena: first by wrongly accepted invalid proofs (✋ ❌), then by wrongly rejected '
-        'valid proofs (👍 ❌), then by mathlib virtual time (⏱️), then by declined tests (🚫). Virtual time is the instruction count '
-        'at 6.0 G instructions per second. A rank appears once a checker has finished every test group. '
-        'std and navier-stokes-euler are not run here.</p></section>',
-        '<section id="board"><div class="bar-top"><h2 class="serif">Per Test</h2><div class="tabs">',
+        '<p class="note">Ranked by ✋ ❌, then 👍 ❌, then ⏱️, then 🚫. A rank appears once a checker has finished every test. '
+        f'Updated {now}{log} · <a href="results.json">Raw Data</a></p></section>',
+        '<section id="v-tests" hidden><div class="bar-top"><h2 class="serif">Per Test</h2><div class="tabs">',
     ]
     parts += [f'<button type="button" data-tab="{test}" aria-pressed="false">{esc(label)}</button>'
               for test, _, label in TIMED]
     parts.append("</div></div>")
     parts += [f'<div id="t-{test}">{timed_table(timed[test])}</div>' for test, _, _ in TIMED]
     parts += [
-        '<p class="note">Ranked by virtual time. Wall and CPU time are measured on the runner named in the last column. '
-        f'Page updated {now}{log} · <a href="results.json">Raw Data</a></p></section>',
-        history(run_id, repo),
-        '<section id="method"><h2 class="serif">The Rite of Measurement</h2><div class="cards">'
+        '<p class="note">Ranked by virtual time. Wall and CPU time are measured on the runner named in the last column.</p></section>',
+        '<div id="v-history" hidden>', history(run_id, repo) or '<p class="note">No earlier runs yet.</p>', "</div>",
+        '<section id="v-method" hidden><h2 class="serif">The Rite of Measurement</h2><div class="cards">'
         '<div><i class="serif">I.</i><h3>One Machine</h3><p>For each test, all checkers run on the same runner, never at the same time.</p></div>'
-        '<div><i class="serif">II.</i><h3>One Pass First</h3><p>Each checker currently runs once per test. Repeated rounds rotate the order and report the median.</p></div>'
-        '<div><i class="serif">III.</i><h3>Virtual Time</h3><p>As in the official arena, time is derived from instruction counts. Only runners with a hardware counter are used.</p></div>'
-        '<div><i class="serif">IV.</i><h3>Open Record</h3><p>CPU model, run log and raw data are published with the results.</p></div>'
-        "</div></section>",
+        f'<div><i class="serif">II.</i><h3>{planned} Round{"s" if planned > 1 else ""}</h3><p>Ten checkers, built and measured one at a time. Repeated rounds rotate the order and report the median.</p></div>'
+        '<div><i class="serif">III.</i><h3>Virtual Time</h3><p>As in the official arena: instructions at 6.0 G per second. Only runners with a hardware counter are used.</p></div>'
+        '<div><i class="serif">IV.</i><h3>Official Scoring</h3><p>Wrongly accepted proofs, then wrongly rejected ones, then mathlib time, then declines. '
+        'std and navier-stokes-euler are not run here.</p></div></div>'
         '<footer>Independent measurement, not the official Lean Kernel Arena: same scoring rules, different hardware, fewer tests. Derived from '
-        '<a href="https://github.com/leanprover/lean-kernel-arena">leanprover/lean-kernel-arena</a> (Apache 2.0).</footer>'
+        '<a href="https://github.com/leanprover/lean-kernel-arena">leanprover/lean-kernel-arena</a> (Apache 2.0).</footer></section>',
         f"</div><script>{JS}</script></body></html>",
     ]
 
