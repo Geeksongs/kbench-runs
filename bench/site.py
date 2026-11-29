@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 esc = lambda v: html.escape(str(v))
 # Display form of a checker name: nano-lean -> Nano-Lean
 title = lambda name: "-".join(part.capitalize() for part in name.split("-"))
+display = title
 
 CSS = """
 *{box-sizing:border-box}
@@ -116,6 +117,18 @@ table:not(.score) td.track{width:16%;min-width:90px}table:not(.score) td.cpu{whi
 .hero h1{white-space:nowrap;font-size:clamp(34px,5.6vw,76px)}.hero svg{max-width:440px}.eyebrow{font-size:12px;letter-spacing:.18em}
 .hero>div{flex:1 1 500px}.hero figure{flex:1 1 640px;gap:4px}.hero svg{width:100%;max-width:720px;height:auto}
 .hero figcaption{font-family:Inter,sans-serif;font-size:13px}
+.hero figure.radar{flex:1 1 700px;position:relative;gap:6px;padding:14px 8px 10px;font-family:'Chakra Petch',sans-serif;
+background:repeating-linear-gradient(0deg,rgba(143,107,255,.07) 0 1px,transparent 1px 4px),#05040b;
+--c:#2ef2ff;background-origin:border-box}
+.radar::before,.radar::after{content:"";position:absolute;width:34px;height:34px;border:2px solid var(--c);opacity:.8}
+.radar::before{top:0;left:0;border-right:0;border-bottom:0}.radar::after{bottom:0;right:0;border-left:0;border-top:0}
+.radar .hud{display:flex;justify-content:space-between;width:100%;padding:0 18px;font-size:13px;letter-spacing:.16em;color:#2ef2ff}
+.radar .hud span+span{color:#b9a8ff}.hero .radar svg{max-width:820px;font-family:'Chakra Petch',sans-serif}
+.radar figcaption{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#b9a8ff;text-align:center}
+.radar .sweep,.radar .dash{transform-origin:520px 400px}.radar .sweep{animation:spin 5s linear infinite}
+.radar .dash{animation:spin 60s linear infinite reverse}.radar .pulse{animation:pulse 2.2s ease-out infinite}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes pulse{0%{transform:scale(.6);opacity:1}100%{transform:scale(2.4);opacity:0}}
+@media (prefers-reduced-motion:reduce){.radar .sweep,.radar .dash,.radar .pulse{animation:none}}
 """
 
 JS = """
@@ -193,50 +206,65 @@ def timed_table(rows):
 
 
 def orbit(rows):
-    """One spoke per checker, its name and time on the rim (so labels never collide); the dot's
-    distance from the centre grows with the logarithm of the mathlib virtual time."""
+    """One spoke per checker in rank order. Distance from the core shows the RANK (equal steps), so that
+    every checker stays distinguishable; the measured time is written next to each name."""
     ranked = [r for r in rows if r["ok"] and r.get("instructions")]
-    cx, cy, inner, outer, rim = 400, 330, 52, 222, 256
-    out = ['<svg viewBox="-70 0 940 660" role="img" aria-label="Radar chart of mathlib virtual time: faster checkers sit '
-           'closer to the centre">',
-           '<defs><radialGradient id="core"><stop offset="0" stop-color="#c3b5ff" stop-opacity="0.28"/>'
-           '<stop offset="1" stop-color="#c3b5ff" stop-opacity="0"/></radialGradient></defs>',
-           f'<circle cx="{cx}" cy="{cy}" r="{rim}" fill="url(#core)"/>', '<g fill="none" stroke="#2c2945">']
-    out += [f'<circle cx="{cx}" cy="{cy}" r="{r}"/>' for r in (inner, 109, 165, outer)]
-    out.append(f'<circle cx="{cx}" cy="{cy}" r="{rim}" stroke-dasharray="2 7"/></g>'
-               f'<circle cx="{cx}" cy="{cy}" r="4" fill="#f1eff8"/>')
-    spokes = max(len(ranked), 1) if len(ranked) > 2 else len(CHECKERS)
-    low = math.log(ranked[0]["instructions"]) if ranked else 0
-    span = (math.log(ranked[-1]["instructions"]) - low) if ranked else 0
-    points, labels = [], []
-    for i, r in enumerate(ranked):
-        angle = math.radians(-90 + 360 * i / spokes)
-        cos, sin = math.cos(angle), math.sin(angle)
-        radius = inner + ((outer - inner) * (math.log(r["instructions"]) - low) / span if span else 0)
-        x, y = cx + radius * cos, cy + radius * sin
-        points.append((x, y))
-        first = i == 0
-        out.append(f'<line x1="{cx}" y1="{cy}" x2="{cx + rim * cos:.1f}" y2="{cy + rim * sin:.1f}" '
-                   f'stroke="{"#7a6a35" if first else "#211f33"}"/>')
-        anchor = "start" if cos > 0.2 else "end" if cos < -0.2 else "middle"
-        lx = cx + (rim + 12) * cos
-        # two lines: above the rim at the top, below it at the bottom, centred on the sides
-        ly = cy + (rim + 12) * sin + (-18 if sin < -0.9 else 20 if sin > 0.9 else -2)
-        labels.append(f'<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="{anchor}" font-size="23" font-weight="700" '
-                      f'fill="{"#f2d58a" if first else "#f1eff8"}">{esc(title(r["checker"]))}</text>'
-                      f'<text x="{lx:.1f}" y="{ly + 23:.1f}" text-anchor="{anchor}" font-size="19" '
-                      f'fill="{"#f2d58a" if first else "#a9a6c4"}">{duration(r["instructions"] / RATE)}</text>')
-    if len(points) > 2:
-        out.append('<polygon points="' + " ".join(f"{x:.1f},{y:.1f}" for x, y in points) +
-                   '" fill="#8f7ce8" fill-opacity="0.18" stroke="#c3b5ff" stroke-width="1.6" stroke-linejoin="round"/>')
-    for i, (x, y) in enumerate(points):
-        color = "#f2d58a" if i == 0 else "#c3b5ff"
-        out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{15 if i == 0 else 11}" fill="{color}" opacity="0.2"/>'
-                   f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{7 if i == 0 else 5.5}" fill="{color}"/>')
-    caption = ("Mathlib Virtual Time · Closer to the Centre Is Faster · Log Scale" if ranked
+    caption = ("Distance Shows Rank, Not Time · Closer to the Core Is Faster" if ranked
                else "Awaiting the First Mathlib Results")
-    return ('<figure class="mono">' + "".join(out + labels) +
-            f'</svg><figcaption class="note">{caption}</figcaption></figure>')
+    cx, cy, first, last, rim, labels_at = 520, 400, 58, 292, 292, 330
+    n = max(len(ranked), 3)
+    angle = lambda i: math.radians(-90 + 360 * i / n)
+    at = lambda r, i: (cx + r * math.cos(angle(i)), cy + r * math.sin(angle(i)))
+    radius = lambda i: first + (last - first) * i / (n - 1)
+    colors = ["#ffe27a", "#2ef2ff", "#5cc8ff", "#8f8bff", "#a86bff", "#c256f0", "#e243e0", "#ff2fd0"]
+    color = lambda i: colors[0] if i == 0 else colors[1 + round(6 * (i - 1) / max(n - 2, 1))]
+    out = [
+        '<svg viewBox="-6 16 1052 766" role="img" aria-label="Radar chart ranking checkers by mathlib virtual time; '
+        'distance from the core shows rank"><defs>'
+        '<radialGradient id="core" gradientUnits="userSpaceOnUse" cx="520" cy="400" r="330"><stop offset="0" stop-color="#7b2cff" '
+        'stop-opacity="0.45"/><stop offset="0.55" stop-color="#1b1147" stop-opacity="0.35"/><stop offset="1" stop-color="#05040b" '
+        'stop-opacity="0"/></radialGradient><linearGradient id="neon" gradientUnits="userSpaceOnUse" x1="640" y1="260" x2="300" y2="590">'
+        '<stop offset="0" stop-color="#2ef2ff"/><stop offset="0.5" stop-color="#8f6bff"/><stop offset="1" stop-color="#ff2fd0"/></linearGradient>'
+        '<linearGradient id="beam" gradientUnits="userSpaceOnUse" x1="520" y1="170" x2="690" y2="200"><stop offset="0" stop-color="#2ef2ff" '
+        'stop-opacity="0"/><stop offset="1" stop-color="#2ef2ff" stop-opacity="0.38"/></linearGradient>'
+        '<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5" result="b"/>'
+        '<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>',
+        '<circle cx="520" cy="400" r="330" fill="url(#core)"/><g fill="none">',
+    ]
+    out += [f'<circle cx="{cx}" cy="{cy}" r="{radius(i):.1f}" stroke="#332a6b"/>' for i in range(n)]
+    out.append(f'<circle class="dash" cx="{cx}" cy="{cy}" r="{rim + 12}" stroke="#2ef2ff" stroke-opacity="0.45" stroke-width="3" '
+               'stroke-dasharray="2 10"/>')
+    out.append('<path d="' + "".join("M520 400L{:.1f} {:.1f}".format(*at(rim + 12, i)) for i in range(n)) + '" stroke="#2a2354"/></g>')
+    out.append('<g class="sweep"><path d="M520 400L520 96A304 304 0 0 1 715.4 167.1Z" fill="url(#beam)"/>'
+               '<path d="M520 400L715.4 167.1" stroke="#2ef2ff" stroke-width="2" filter="url(#glow)"/></g>')
+    points = ["{:.1f},{:.1f}".format(*at(radius(i), i)) for i in range(len(ranked))]
+    if len(points) > 1:
+        # The outline stays open: the last checker is not joined to the first
+        out.append(f'<polygon points="520,400 {" ".join(points)}" fill="url(#neon)" fill-opacity="0.2"/>'
+                   f'<polyline points="{" ".join(points)}" fill="none" stroke="url(#neon)" stroke-width="3" '
+                   'stroke-linejoin="round" stroke-linecap="round" filter="url(#glow)"/>')
+    for i, r in enumerate(ranked):
+        x, y = at(radius(i), i)
+        if i == 0:
+            out.append(f'<circle class="pulse" cx="{x:.1f}" cy="{y:.1f}" r="14" fill="none" stroke="#ffe27a" stroke-width="2" '
+                       f'style="transform-origin:{x:.1f}px {y:.1f}px"/>')
+        out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{14 if i == 0 else 12}" fill="{"#ffe27a" if i == 0 else "#05040b"}" '
+                   f'stroke="{color(i)}" stroke-width="2.5" filter="url(#glow)"/><text x="{x:.1f}" y="{y + 5:.1f}" text-anchor="middle" '
+                   f'font-size="14" font-weight="700" fill="{"#05040b" if i == 0 else "#ffffff"}">{i + 1}</text>')
+    out.append('<circle cx="520" cy="400" r="3" fill="#ffffff"/>')
+    for i, r in enumerate(ranked):
+        cos, sin = math.cos(angle(i)), math.sin(angle(i))
+        x, y = at(labels_at, i)
+        anchor = "start" if cos > 0.2 else "end" if cos < -0.2 else "middle"
+        y += -20 if sin < -0.9 else 14 if sin > 0.9 else -2
+        out.append(f'<text x="{x:.1f}" y="{y:.1f}" text-anchor="{anchor}" font-size="24" font-weight="700" '
+                   f'fill="{"#ffe27a" if i == 0 else "#f4f1ff"}">{esc(display(r["checker"]))}</text>'
+                   f'<text x="{x:.1f}" y="{y + 25:.1f}" text-anchor="{anchor}" font-size="20" font-weight="500" '
+                   f'fill="{color(i)}">{duration(r["instructions"] / RATE)}</text>')
+    cpus = ", ".join(sorted({short_cpu(r["cpu"]) for r in ranked}))
+    return ('<figure class="radar">'
+            f'<div class="hud"><span>MATHLIB · VIRTUAL TIME</span><span>{esc(cpus.upper())}</span></div>'
+            + "".join(out) + f'</svg><figcaption>{caption}</figcaption></figure>')
 
 
 def score(checker, metas, results):
@@ -389,7 +417,7 @@ def main():
         '<title>Lean Kernel Arena</title>'
         f'<link rel="icon" href="{FAVICON}">'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400;1,500'
-        '&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap">'
+        '&family=Inter:wght@400;500;600&family=Chakra+Petch:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">'
         f'<style>{CSS}</style></head><body><div class="page">',
         '<header><div class="brand">' + MARK + '<b class="serif">Lean Kernel Arena</b></div><nav>'
         + "".join(f'<button type="button" data-view="{view}" aria-pressed="false">{label}</button>'
