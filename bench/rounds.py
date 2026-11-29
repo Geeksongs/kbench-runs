@@ -52,6 +52,10 @@ def main():
     os.sync()
     tests_dir = ROOT / "_build" / "tests"
     results_dir = ROOT / "_results"
+    # The expected outcome of each test, to score declines and errors
+    sys.path.insert(0, str(ROOT))
+    import lka
+    expected = {t["name"]: t.get("outcome") for t in lka.load_tests()}
     for test in [] if failed else args.tests.split():
         # Same page-cache state for every checker
         for file in tests_dir.rglob("*.ndjson"):
@@ -66,6 +70,7 @@ def main():
             data = json.loads(result.read_text())
             data.pop("stdout", None)
             data.pop("stderr", None)
+            data["expected"] = expected.get(data["test"])
             (dest / result.name).write_text(json.dumps(data))
 
     meta = {

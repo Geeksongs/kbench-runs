@@ -9,21 +9,23 @@ on:
       rounds:
         description: Rounds for the timed tests (1, 2 or 3)
         default: '1'
-      require_cpu:
-        description: Stop early unless the CPU model contains this text (empty = any)
-        default: ''
 
 permissions:
   contents: read
 
 jobs:
+  # Only some free runners expose the hardware instruction counter that the ranking needs.
+  # Each group starts several candidates; the first one on such a runner claims the group
+  # and does the work, all others stop within seconds.
   bench:
-    name: bench ${{ matrix.group }}
-    runs-on: ubuntu-latest
+    name: bench ${{ matrix.group }} (${{ matrix.candidate }})
+    runs-on: ubuntu-24.04
     timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:
+        group: [mathlib, cslib, medium, small]
+        candidate: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
         include:
           - { group: mathlib, tests: mathlib }
           - { group: cslib, tests: cslib }
@@ -31,7 +33,6 @@ jobs:
           - { group: small, tests: '*' }
     env:
       CHECKERS: ${{ inputs.checkers }}
-      REQUIRE_CPU: ${{ inputs.require_cpu }}
       GROUP: ${{ matrix.group }}
       TESTS: ${{ matrix.tests }}
       ROUNDS: ${{ matrix.group == 'small' && '1' || inputs.rounds }}
@@ -39,36 +40,53 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Look for a hardware instruction counter
+        id: counter
+        run: |
+          lscpu | grep 'Model name'
+          command -v perf >/dev/null || sudo apt-get install -y -qq "linux-tools-$(uname -r)" >/dev/null 2>&1 || true
+          sudo sysctl -qw kernel.perf_event_paranoid=-1
+          if perf stat -x, -e instructions:u -- true 2>&1 | grep -qE '^[0-9]+,.*instructions'; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo claimed > claim.txt
+          else
+            echo "No instruction counter on this runner"
+          fi
+
+      # Uploading a second artifact of the same name fails, so exactly one candidate wins
+      - name: Claim the group
+        id: claim
+        if: steps.counter.outputs.found == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: claim-${{ matrix.group }}
+          path: claim.txt
+
       - uses: actions/checkout@v7
+        if: steps.claim.outcome == 'success'
         with:
           persist-credentials: false
 
-      - name: Check CPU model
-        run: |
-          lscpu
-          if [ -n "$REQUIRE_CPU" ] && ! grep -m1 'model name' /proc/cpuinfo | grep -qF -- "$REQUIRE_CPU"; then
-            echo "::error::CPU does not match '$REQUIRE_CPU'; run the workflow again"
-            exit 1
-          fi
-
       - name: Free disk space
+        if: steps.claim.outcome == 'success'
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           df -h /
 
       - uses: cachix/install-nix-action@v31
+        if: steps.claim.outcome == 'success'
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup nix shell
+        if: steps.claim.outcome == 'success'
         run: "true"
         shell: 'nix develop -c bash -euxo pipefail {0}'
 
-      - name: Allow perf for task-clock
-        run: sudo sysctl -w kernel.perf_event_paranoid=-1
-
       - name: Generate tests
         id: tests
+        if: steps.claim.outcome == 'success'
         run: |
           if [ "$GROUP" = small ]; then
             names=$(python3 -c 'import lka; skip="mathlib cslib navier-stokes-euler init std cedar".split(); print(" ".join(t["name"] for t in lka.load_test_descriptions() if t["name"] not in skip))')

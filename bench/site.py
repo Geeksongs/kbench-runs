@@ -5,6 +5,7 @@ import html
 import json
 import math
 import os
+import re
 import statistics
 import sys
 from pathlib import Path
@@ -17,8 +18,9 @@ CHECKERS = {
 # test, runner group, tab label
 TIMED = [("mathlib", "mathlib", "Mathlib"), ("cslib", "cslib", "CSLib"),
          ("init", "medium", "Init"), ("cedar", "medium", "Cedar")]
-COLUMNS = ["Bad: Rejected ✔", "Bad: Accepted ✘", "Good: Accepted ✔", "Good: Rejected ✘",
-           "No Expected Outcome", "Declined", "Error / Timeout"]
+# As in the official arena: virtual time = instructions / 6 G instructions per second
+RATE = 6e9
+ROOT = Path(__file__).resolve().parent.parent
 esc = lambda v: html.escape(str(v))
 # Display form of a checker name: nano-lean -> Nano-Lean
 title = lambda name: "-".join(part.capitalize() for part in name.split("-"))
@@ -49,6 +51,8 @@ section{display:flex;flex-direction:column;gap:24px}
 .tabs{display:flex;flex-wrap:wrap;gap:8px}
 .tabs button{min-height:44px;padding:0 20px;border-radius:999px;cursor:pointer;font:13px 'JetBrains Mono',monospace;border:1px solid #2b2840;background:transparent;color:#b9b6cf}
 .tabs button[aria-pressed=true]{border-color:#c3b5ff;background:#c3b5ff;color:#0b0a12}
+th.group{text-align:center;font-size:18px;border-left:1px solid #1d1b2b}.gl{border-left:1px solid #1d1b2b}
+td.zero{color:#55536b}td.bad{color:#ff8f8f;font-weight:700}
 .wrap{overflow-x:auto;border:1px solid #1d1b2b;border-radius:14px;background:#0b0a12}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th{font-weight:500;font-size:12px;color:#9b97b5;text-align:right;padding:16px 14px;border-bottom:1px solid #1d1b2b}
@@ -78,17 +82,18 @@ show(location.hash.slice(1));
 """
 
 
-def column(r):
-    status, correctness = r["status"], r["correctness"]
-    if correctness == "declined":
-        return 5
-    if correctness == "error":
-        return 6
-    if correctness == "either":
-        return 4
-    if correctness == "correct":
-        return 2 if status == "accepted" else 0
-    return 1 if status == "accepted" else 3
+def duration(seconds):
+    if seconds >= 3600:
+        return f"{seconds / 3600:.3g} h"
+    return f"{seconds / 60:.3g} min" if seconds >= 60 else f"{seconds:.3g} s"
+
+
+def version(checker):
+    text = (ROOT / "checkers" / f"{checker}.yaml").read_text()
+    fields = dict(re.findall(r'^(version|ref|rev):\s*"?([^"\n]+)"?\s*$', text, re.M))
+    rev = fields.get("rev", "")[:7]
+    name = fields.get("version") or (fields.get("ref") if fields.get("ref", "").startswith("v") else "")
+    return f"{name} ({rev})" if name and name != rev else rev
 
 
 def timed_rows(test, group, metas, results):
@@ -109,55 +114,59 @@ def timed_rows(test, group, metas, results):
             "ok": all(r["correctness"] == "correct" for r in data),
             "wall": median,
             "rounds": f'{len(data)}/{info[0]["rounds"]}',
-            "spread": f"{100 * (max(walls) - min(walls)) / median:.1f}%" if len(walls) > 1 and median else "–",
             "cpu_time": statistics.median(r["cpu_time"] for r in data),
             "rss": max(r["max_rss"] for r in data) / 1e9,
             # 0 when the runner exposes no hardware counter
             "instructions": statistics.median(r.get("instructions", 0) for r in data),
             "cpu": ", ".join(sorted({m["cpu_model"] for m in info if m["round"] in done})),
         })
-    rows.sort(key=lambda r: (not r["ok"], "wall" not in r, r.get("wall", 0)))
+    rows.sort(key=lambda r: (not r["ok"], not r.get("instructions"), r.get("instructions", 0), r.get("wall", 0)))
     return rows
 
 
 def timed_table(rows):
-    best = min((r["wall"] for r in rows if r["ok"]), default=0)
-    worst = max((r["wall"] for r in rows if "wall" in r), default=0)
-    out = ['<div class="wrap"><table><thead><tr><th class="l">Rank</th><th class="l">Checker</th>'
-           '<th class="l">Wall Time</th><th>Seconds</th><th>× Best</th><th>Spread</th><th>Rounds</th>'
-           '<th>Instructions</th><th>CPU Time</th><th>Peak RSS</th><th class="l">CPU Model</th></tr></thead><tbody>']
+    counted = [r for r in rows if r["ok"] and r["instructions"]]
+    best = min((r["instructions"] for r in counted), default=0)
+    worst = max((r["instructions"] for r in counted), default=0)
+    head = ["Virtual Time ⏱️", "× Best", "Instructions", "Wall Time",
+            "CPU Time", "Peak Memory 🧠"]
+    out = ['<div class="wrap"><table><thead><tr><th class="l">Rank</th><th class="l">Checker</th><th class="l"></th>'
+           + "".join(f"<th>{h}</th>" for h in head) + '<th class="l">CPU Model</th></tr></thead><tbody>']
     for index, r in enumerate(rows, 1):
-        measured = "wall" in r
-        rank = f"{index:02d}" if r["ok"] else "–"
-        ratio = f'{r["wall"] / best:.2f}' if r["ok"] and best else "–"
-        instructions = f'{r["instructions"] / 1e9:.1f} G' if measured and r["instructions"] else "–"
-        bar = f'<span class="fill" style="width:{100 * r["wall"] / worst:.1f}%"></span>' if measured and worst else ""
+        ranked = r["ok"] and bool(r.get("instructions"))
+        rank = f"{index:02d}" if ranked else "–"
+        bar = f'<span class="fill" style="width:{100 * r["instructions"] / worst:.1f}%"></span>' if ranked else ""
+        if "wall" in r:
+            n = r["instructions"]
+            cells = [duration(n / RATE) if n else "–", f"{n / best:.2f}" if ranked else "–",
+                     f"{n / 1e9:.1f} G" if n else "–", duration(r["wall"]),
+                     duration(r["cpu_time"]), f'{r["rss"]:.1f} GB']
+            cpu = esc(r["cpu"])
+        else:
+            cells, cpu = ["–"] * len(head), "–"
         out.append(
-            f'<tr{" class=first" if r["ok"] and index == 1 else ""}><td class="rank">{rank}</td>'
+            f'<tr{" class=first" if ranked and index == 1 else ""}><td class="rank">{rank}</td>'
             f'<td class="l name"><b>{esc(title(r["checker"]))}</b><span>{esc(CHECKERS[r["checker"]])} · {esc(r["state"])}</span></td>'
-            f'<td class="track">{bar}</td>'
-            + (f'<td class="big">{r["wall"]:.2f} s</td><td>{ratio}</td>'
-               f'<td>{r["spread"]}</td><td>{r["rounds"]}</td><td>{instructions}</td><td>{r["cpu_time"]:.2f} s</td><td>{r["rss"]:.2f} GB</td>'
-               f'<td class="l cpu">{esc(r["cpu"])}</td>' if measured else "<td>–</td>" * 7 + '<td class="l">–</td>')
-            + "</tr>")
+            f'<td class="track">{bar}</td><td class="big">{cells[0]}</td>'
+            + "".join(f"<td>{c}</td>" for c in cells[1:]) + f'<td class="l cpu">{cpu}</td></tr>')
     return "".join(out) + "</tbody></table></div>"
 
 
 def orbit(rows):
     """Distance from the centre is proportional to the measured mathlib time."""
-    ranked = [r for r in rows if r["ok"]]
-    out = ['<svg viewBox="-60 0 640 520" role="img" class="mono" aria-label="Orbit chart of mathlib check time: '
+    ranked = [r for r in rows if r["ok"] and r.get("instructions")]
+    out = ['<svg viewBox="-60 0 640 520" role="img" class="mono" aria-label="Orbit chart of mathlib virtual time: '
            'faster checkers sit closer to the centre">',
            '<g fill="none" stroke="#252238">']
     out += [f'<circle cx="260" cy="260" r="{r}"/>' for r in (40, 90, 140, 190)]
     out.append('<circle cx="260" cy="260" r="240" stroke-dasharray="2 6"/><path d="M260 8v504M8 260h504" stroke="#16141f"/></g>'
                '<circle cx="260" cy="260" r="14" fill="#c3b5ff" opacity="0.12"/><circle cx="260" cy="260" r="3" fill="#e9e7f2"/>')
     if ranked:
-        low, high = ranked[0]["wall"], ranked[-1]["wall"]
+        low, high = ranked[0]["instructions"], ranked[-1]["instructions"]
         points = []
         for i, r in enumerate(ranked):
             angle = math.radians(-90 + 360 * i / len(CHECKERS))
-            radius = 40 + (200 * (r["wall"] - low) / (high - low) if high > low else 0)
+            radius = 40 + (200 * (r["instructions"] - low) / (high - low) if high > low else 0)
             points.append((260 + radius * math.cos(angle), 260 + radius * math.sin(angle), math.cos(angle), r["checker"]))
         out.append('<path d="M' + "L".join(f"{x:.0f} {y:.0f}" for x, y, _, _ in points) +
                    '" fill="none" stroke="#c3b5ff" stroke-opacity="0.4"/>')
@@ -169,29 +178,72 @@ def orbit(rows):
             out.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{6 if i == 0 else 4.5}" fill="{color}"/>'
                        f'<text x="{x + dx:.0f}" y="{y + dy:.0f}" text-anchor="{anchor}" '
                        f'fill="{color if i == 0 else "#b9b6cf"}">{esc(title(name))}</text>')
-    caption = ("Mathlib Check Time · Closer to the Centre Is Faster" if ranked
+    caption = ("Mathlib Virtual Time · Closer to the Centre Is Faster" if ranked
                else "Awaiting the First Mathlib Results")
     return "<figure>" + "".join(out) + f'</svg><figcaption class="note">{caption}</figcaption></figure>'
 
 
-def correctness_table(metas, results):
-    rows = []
-    for checker in CHECKERS:
-        data = [r for r in results if r["group"] == "small" and r["checker"] == checker]
-        counts = [0] * len(COLUMNS)
-        for r in data:
-            counts[column(r)] += 1
-        failed = any(checker in m["failed_builds"] for m in metas.get("small", []))
-        key = (0, counts[1], counts[3], counts[6], counts[5]) if data else (1,)
-        rows.append((key, checker, len(data), counts, "Build Failed" if failed else "Pending"))
-    rows.sort(key=lambda r: r[0])
-    out = ['<div class="wrap"><table><thead><tr><th class="l">Rank</th><th class="l">Checker</th><th>Tests</th>'
-           + "".join(f"<th>{esc(c)}</th>" for c in COLUMNS) + "</tr></thead><tbody>"]
-    for index, (_, checker, total, counts, state) in enumerate(rows, 1):
-        cells = [total, *counts] if total else ["–"] * (len(COLUMNS) + 1)
-        out.append(f'<tr><td class="rank">{f"{index:02d}" if total else "–"}</td>'
-                   f'<td class="l name"><b>{esc(title(checker))}</b><span>{"" if total else state}</span></td>'
-                   + "".join(f"<td>{c}</td>" for c in cells) + "</tr>")
+def score(checker, metas, results):
+    """The counts and the sort key of the official arena."""
+    data = [r for r in results if r["checker"] == checker]
+    count = dict.fromkeys(["rr", "rw", "rd", "ar", "aw", "ad", "er", "ed"], 0)
+    for r in data:
+        status, correctness = r["status"], r["correctness"]
+        # The expected outcome, recovered from status and correctness
+        if correctness == "either":
+            count["er"] += 1
+            continue
+        if status in ("declined", "error", "timeout"):
+            group = r.get("expected") or "a"
+            count[{"reject": "rd", "either": "ed"}.get(group, "ad")] += 1
+        elif status == "rejected":
+            count["rr" if correctness == "correct" else "aw"] += 1
+        else:
+            count["ar" if correctness == "correct" else "rw"] += 1
+    mathlib = [r for r in data if r["test"] == "mathlib" and r["status"] == "accepted"]
+    instructions = statistics.median(r["instructions"] for r in mathlib) if mathlib else 0
+    memory = max((r["max_rss"] for r in mathlib), default=0) / 1e9
+    failed = any(checker in m["failed_builds"] for ms in metas.values() for m in ms)
+    # Final only once every group has reported this checker
+    done = {r["group"] for r in data}
+    complete = done >= {"mathlib", "cslib", "medium", "small"}
+    declined = count["rd"] + count["ad"] + count["ed"]
+    key = (not complete, not data, count["rw"], count["aw"], instructions or float("inf"), declined)
+    return {"checker": checker, "count": count, "instructions": instructions, "memory": memory, "total": len(data),
+            "complete": complete, "failed": failed, "key": key}
+
+
+def summary_table(metas, results):
+    rows = sorted((score(c, metas, results) for c in CHECKERS), key=lambda r: r["key"])
+    out = ['<div class="wrap"><table><thead><tr><th class="l" rowspan="2">Rank</th><th class="l" rowspan="2">Checker</th>'
+           '<th class="l" rowspan="2">Version</th>'
+           '<th class="group" colspan="3" title="Invalid proofs, expected to be rejected">✋</th>'
+           '<th class="group" colspan="3" title="Valid proofs, expected to be accepted">👍</th>'
+           '<th class="group" colspan="2" title="No expected outcome">🤷</th>'
+           '<th class="gl" rowspan="2" title="Virtual CPU time to process mathlib">⏱️</th>'
+           '<th rowspan="2" title="Peak memory for mathlib">🧠</th></tr><tr>'
+           '<th class="gl" title="Correctly rejected">✅</th><th title="Wrongly accepted">❌</th><th title="Declined">🚫</th>'
+           '<th class="gl" title="Correctly accepted">✅</th><th title="Wrongly rejected">❌</th><th title="Declined">🚫</th>'
+           '<th class="gl" title="Accepted or rejected">✅</th><th title="Declined">🚫</th></tr></thead><tbody>']
+    for index, r in enumerate(rows, 1):
+        c, checker = r["count"], r["checker"]
+        state = ("Build Failed" if r["failed"] else "Pending" if not r["total"]
+                 else CHECKERS[checker] if r["complete"] else f'{CHECKERS[checker]} · In Progress')
+        cells = []
+        for key in ["rr", "rw", "rd", "ar", "aw", "ad", "er", "ed"]:
+            classes = ["gl"] if key in ("rr", "ar", "er") else []
+            if key in ("rw", "aw") and c[key]:
+                classes.append("bad")
+            if r["total"] and not c[key]:
+                classes.append("zero")
+            cells.append(f'<td class="{" ".join(classes)}">{c[key] if r["total"] else "–"}</td>')
+        time = duration(r["instructions"] / RATE) if r["instructions"] else "–"
+        memory = f'{r["memory"]:.1f} GB' if r["memory"] else "–"
+        first = " class=first" if r["complete"] and index == 1 else ""
+        out.append(f'<tr{first}><td class="rank">{f"{index:02d}" if r["complete"] else "–"}</td>'
+                   f'<td class="l name"><b>{esc(title(checker))}</b><span>{state}</span></td>'
+                   f'<td class="l">{esc(version(checker))}</td>' + "".join(cells)
+                   + f'<td class="big gl">{time}</td><td>{memory}</td></tr>')
     return "".join(out) + "</tbody></table></div>"
 
 
@@ -223,7 +275,7 @@ def main():
         '&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap">'
         f'<style>{CSS}</style></head><body><div class="page">',
         '<header><div class="brand"><b class="serif">Lean Kernel Arena</b><span class="badge">Unofficial Rerun</span></div>'
-        f'<nav><a href="#board">Leaderboard</a><a href="#correctness">Correctness</a><a href="#method">Method</a>{source_link}'
+        f'<nav><a href="#ranking">Ranking</a><a href="#board">Per Test</a><a href="#method">Method</a>{source_link}'
         '<a href="https://arena.lean-lang.org/">Official Arena</a></nav></header>',
         '<div class="hero"><div><div class="mono muted" style="font-size:12px;letter-spacing:.18em">'
         'Unofficial Same-Machine Rerun · Lean 4 Proof Checkers</div>'
@@ -234,25 +286,28 @@ def main():
         f'<div><b class="serif">{planned}</b><span>Round{"s" if planned > 1 else ""} per Large Test</span></div>'
         '<div><b class="serif">0</b><span>Concurrent Runs</span></div></div></div>',
         orbit(timed["mathlib"]), "</div>",
-        '<section id="board"><div class="bar-top"><h2 class="serif">The Leaderboard</h2><div class="tabs">',
+        '<section id="ranking"><h2 class="serif">The Leaderboard</h2>',
+        summary_table(metas, results),
+        '<p class="note">Scored like the official arena: first by wrongly accepted invalid proofs (✋ ❌), then by wrongly rejected '
+        'valid proofs (👍 ❌), then by mathlib virtual time (⏱️), then by declined tests (🚫). Virtual time is the instruction count '
+        'at 6.0 G instructions per second. A rank appears once a checker has finished every test group. '
+        'std and navier-stokes-euler are not run here.</p></section>',
+        '<section id="board"><div class="bar-top"><h2 class="serif">Per Test</h2><div class="tabs">',
     ]
     parts += [f'<button type="button" data-tab="{test}" aria-pressed="false">{esc(label)}</button>'
               for test, _, label in TIMED]
     parts.append("</div></div>")
     parts += [f'<div id="t-{test}">{timed_table(timed[test])}</div>' for test, _, _ in TIMED]
     parts += [
-        '<p class="note">With a single round there is no spread yet, so treat small differences as ties. Different tests '
-        'may run on different CPUs: do not compare times across tabs. '
+        '<p class="note">Ranked by virtual time. Wall and CPU time are measured on the runner named in the last column. '
         f'Page updated {now}{log} · <a href="results.json">Raw Data</a></p></section>',
-        '<section id="correctness"><h2 class="serif">Correctness on the Remaining Tests</h2>',
-        correctness_table(metas, results), "</section>",
         '<section id="method"><h2 class="serif">The Rite of Measurement</h2><div class="cards">'
         '<div><i class="serif">I.</i><h3>One Machine</h3><p>For each test, all checkers run on the same runner, never at the same time.</p></div>'
-        '<div><i class="serif">II.</i><h3>One Pass First</h3><p>Each checker currently runs once per test. Repeated rounds rotate the order and report the median and spread.</p></div>'
-        '<div><i class="serif">III.</i><h3>Wall Time</h3><p>Ranking uses measured wall time. User-space instruction counts are shown where the runner provides them.</p></div>'
+        '<div><i class="serif">II.</i><h3>One Pass First</h3><p>Each checker currently runs once per test. Repeated rounds rotate the order and report the median.</p></div>'
+        '<div><i class="serif">III.</i><h3>Virtual Time</h3><p>As in the official arena, time is derived from instruction counts. Only runners with a hardware counter are used.</p></div>'
         '<div><i class="serif">IV.</i><h3>Open Record</h3><p>CPU model, run log and raw data are published with the results.</p></div>'
         "</div></section>",
-        '<footer>Independent measurement, not the official Lean Kernel Arena; numbers are not comparable with it. Derived from '
+        '<footer>Independent measurement, not the official Lean Kernel Arena: same scoring rules, different hardware, fewer tests. Derived from '
         '<a href="https://github.com/leanprover/lean-kernel-arena">leanprover/lean-kernel-arena</a> (Apache 2.0).</footer>'
         f"</div><script>{JS}</script></body></html>",
     ]

@@ -13,14 +13,12 @@ are unchanged.
 
 ## Method
 
-- The large tests (mathlib, cslib) each get one runner; init and
-  cedar share one. For each test all checkers run one after another, never concurrently.
-  The default is one round; up to three rounds in rotating order can be requested, and then
-  medians and spread are reported.
-- `std` and `navier-stokes-euler` are not measured for now.
-- The remaining tests run once and are scored for correctness only.
-- The CPU model and machine details are recorded with every round.
-- Ranking uses wall time. Instruction counts are recorded where the runner exposes a hardware counter.
+- Scoring and metrics follow the official arena: virtual time is the instruction count at
+  6.0 G instructions per second; memory is the peak resident size on mathlib.
+- Only some free runners (so far Intel Xeon 6975P-C hosts) expose a hardware instruction
+  counter. Each test group starts several candidate jobs; one on such a runner does the work.
+- mathlib and cslib each get one runner; init and cedar share one; the remaining tests share one.
+  Checkers are built and measured one at a time, never concurrently.
+- The default is one round. `std` and `navier-stokes-euler` are not measured for now.
 
-Checkers are built and measured one at a time, so each result appears as soon as it is ready.
 Run it from the Actions tab (workflow `bench`).
