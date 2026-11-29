@@ -93,6 +93,14 @@ nav button[aria-pressed=true]{background:#c3b5ff;color:#0b0a12}
 .score td.rank{font-size:22px}.score td.name b{display:inline;font-size:14px}.score td.name span{margin-left:10px}
 .score td.big{font-size:14px}
 .key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12px;color:#9b97b5}.key b{font-weight:500;color:#e9e7f2}
+.brand{flex-wrap:nowrap;white-space:nowrap}.brand b{font-size:clamp(22px,6vw,30px)}
+.key{gap:2px 14px}.note{line-height:1.5;font-size:12px}
+footer{padding-top:6px;font-size:12px;line-height:1.5}
+table:not(.score) th{padding:7px 10px}table:not(.score) td{padding:0 10px;height:35px}
+table:not(.score) td.name b{display:inline;font-size:14px}table:not(.score) td.name span{margin-left:10px}
+table:not(.score) td.rank{font-size:22px}table:not(.score) td.big{font-size:14px}
+table:not(.score) td.track{width:16%;min-width:90px}table:not(.score) td.cpu{white-space:nowrap}
+#v-tests .tabs button{min-height:36px}summary{padding:10px 16px;min-height:44px}
 """
 
 JS = """
@@ -233,9 +241,9 @@ def summary_table(metas, results):
 
 
 LEGEND = [
-    ("✋", "Invalid", "must be rejected"), ("👍", "Valid", "must be accepted"), ("🤷", "Either", "both answers fine"),
-    ("✅", "Correct", ""), ("❌", "Wrong", ""), ("🚫", "Declined", "or crashed, timed out"),
-    ("⏱️", "Mathlib Time", "virtual, lower is faster"), ("🧠", "Peak Memory", "on mathlib"),
+    ("✋", "Invalid", "reject"), ("👍", "Valid", "accept"), ("🤷", "Either", "either answer"),
+    ("✅", "Correct", ""), ("❌", "Wrong", ""), ("🚫", "Declined", "or crashed"),
+    ("⏱️", "Mathlib Time", "virtual"), ("🧠", "Peak Memory", ""),
 ]
 MARK = ('<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke="#c3b5ff" stroke-width="1.2">'
         '<circle cx="13" cy="13" r="11.5"/><circle cx="13" cy="13" r="5.5"/><path d="M13 1.5v23"/></svg>')
@@ -271,6 +279,9 @@ def glance(metas, results):
         for head, value, name, text in cards) + "</div>"
 
 
+LABELS = {test: label for test, _, label in TIMED} | {"std": "Std", "navier-stokes-euler": "Navier–Stokes & Euler"}
+
+
 def history(current, repo):
     """Every earlier run that produced results, newest first; nothing is ever dropped."""
     blocks = []
@@ -285,7 +296,7 @@ def history(current, repo):
             n = r.get("instructions", 0)
             cells = [duration(n / RATE) if n else "–", f"{n / 1e9:.1f} G" if n else "–", duration(r["wall_time"]),
                      duration(r["cpu_time"]), f'{r["max_rss"] / 1e9:.1f} GB']
-            rows.append(f'<tr><td class="l">{esc(r["test"])}</td><td class="l">{esc(title(r["checker"]))}</td>'
+            rows.append(f'<tr><td class="l">{esc(LABELS.get(r["test"], r["test"]))}</td><td class="l">{esc(title(r["checker"]))}</td>'
                         f'<td class="l">{esc(r["status"].title())}</td>' + "".join(f"<td>{c}</td>" for c in cells)
                         + f'<td class="l cpu">{esc(cpus.get((r["group"], r["round"]), "–"))}</td></tr>')
         date = min((r.get("date", "") for r in data["results"]), default="")
@@ -327,13 +338,12 @@ def main():
         '<meta name="robots" content="noindex,nofollow,noarchive">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         '<meta http-equiv="refresh" content="300">'
-        '<title>Lean Kernel Arena — Unofficial Rerun</title>'
+        '<title>Lean Kernel Arena</title>'
         f'<link rel="icon" href="{FAVICON}">'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400;1,500'
         '&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap">'
         f'<style>{CSS}</style></head><body><div class="page">',
-        '<header><div class="brand">' + MARK + '<b class="serif">Lean Kernel Arena</b>'
-        '<span class="badge">Unofficial Rerun</span></div><nav>'
+        '<header><div class="brand">' + MARK + '<b class="serif">Lean Kernel Arena</b></div><nav>'
         + "".join(f'<button type="button" data-view="{view}" aria-pressed="false">{label}</button>'
                   for view, label in (("ranking", "Ranking"), ("tests", "Per Test"), ("history", "History"), ("method", "Method")))
         + f'{source_link}<a href="https://arena.lean-lang.org/">Official Arena</a></nav></header>',
@@ -358,8 +368,10 @@ def main():
         '<div><i class="serif">III.</i><h3>Virtual Time</h3><p>As in the official arena: instructions at 6.0 G per second. Only runners with a hardware counter are used.</p></div>'
         '<div><i class="serif">IV.</i><h3>Official Scoring</h3><p>Wrongly accepted proofs, then wrongly rejected ones, then mathlib time, then declines. '
         'std and navier-stokes-euler are not run here.</p></div></div>'
-        '<footer>Independent measurement, not the official Lean Kernel Arena: same scoring rules, different hardware, fewer tests. Derived from '
-        '<a href="https://github.com/leanprover/lean-kernel-arena">leanprover/lean-kernel-arena</a> (Apache 2.0).</footer></section>',
+        '</section>',
+        '<footer>Unofficial rerun, not affiliated with the official Lean Kernel Arena: same scoring rules, different hardware, '
+        'fewer tests. Derived from <a href="https://github.com/leanprover/lean-kernel-arena">leanprover/lean-kernel-arena</a> '
+        '(Apache 2.0).</footer>',
         f"</div><script>{JS}</script></body></html>",
     ]
 
