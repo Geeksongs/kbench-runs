@@ -8,14 +8,16 @@ at commit `df9e3c7` (Apache License 2.0, see `LICENSE`). This is an independent 
 The original documentation is in `UPSTREAM-README.md`.
 
 Changes from upstream: the site deployment, release, DOI and analytics files are removed;
-`bench/rounds.py` and `.github/workflows/bench.yml` are added. Checker and test definitions
+`bench/` and the workflows `bench` and `publish` are added. Checker and test definitions
 are unchanged.
 
 ## Method
 
-- All checkers run one after another on the same runner, never concurrently.
-- Three rounds by default, rotating the checker order; medians and spread are reported.
-- The CPU model and machine details are recorded with every run.
+- The large tests (mathlib, cslib, navier-stokes-euler) each get one runner; init, std and
+  cedar share one. For each test all checkers run one after another, never concurrently,
+  three rounds in rotating order; medians and spread are reported.
+- The remaining tests run once and are scored for correctness only.
+- The CPU model and machine details are recorded with every round.
 - Free runners expose no hardware instruction counter, so ranking uses wall time.
 
-Run it from the Actions tab (workflow `bench`); each run on `main` replaces the published page.
+Run it from the Actions tab (workflow `bench`); the page is updated after each round.
