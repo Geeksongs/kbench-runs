@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run one round: every checker on every test, one after another on this machine."""
+"""Take the checker of one slot: build it if needed and run it on every test of this machine."""
 import argparse
 import json
 import os
@@ -25,36 +25,48 @@ def main():
     parser.add_argument("--group", required=True)
     parser.add_argument("--checkers", required=True, help="space-separated checker names")
     parser.add_argument("--tests", required=True, help="space-separated test names or patterns")
+    parser.add_argument("--slot", type=int, required=True, help="position in this round, from 0")
     parser.add_argument("--round", type=int, required=True)
     parser.add_argument("--rounds", type=int, required=True)
     args = parser.parse_args()
 
-    failed_file = ROOT / "_build" / "failed-builds.txt"
-    failed = failed_file.read_text().split() if failed_file.exists() else []
+    dest = ROOT / "_slot"
+    shutil.rmtree(dest, ignore_errors=True)
     checkers = args.checkers.split()
-    shift = (args.round - 1) % len(checkers)
-    order = [c for c in checkers[shift:] + checkers[:shift] if c not in failed]
+    if args.slot >= len(checkers):
+        return 0
+    # The order rotates from round to round
+    checker = checkers[(args.slot + args.round - 1) % len(checkers)]
+    dest.mkdir()
 
-    dest = ROOT / "_rounds" / f"{args.group}-r{args.round}"
-    dest.mkdir(parents=True, exist_ok=True)
+    state = ROOT / "_build" / "bench-state"
+    state.mkdir(parents=True, exist_ok=True)
+    built, broken = state / f"{checker}.built", state / f"{checker}.failed"
+    if not built.exists() and not broken.exists():
+        ok = subprocess.run([str(ROOT / "lka.py"), "build-checker", checker], cwd=ROOT).returncode == 0
+        (built if ok else broken).touch()
+        if not ok:
+            print(f"::warning::build of {checker} failed")
+    failed = [checker] if broken.exists() else []
+    # Let the writes of the build reach the disk before measuring
+    os.sync()
     tests_dir = ROOT / "_build" / "tests"
     results_dir = ROOT / "_results"
-    for test in args.tests.split():
-        for checker in order:
-            # Same page-cache state for every checker
-            for file in tests_dir.rglob("*.ndjson"):
-                if fnmatch(str(file.relative_to(tests_dir).with_suffix("")), test):
-                    with open(file, "rb") as f:
-                        while f.read(1 << 24):
-                            pass
-            shutil.rmtree(results_dir, ignore_errors=True)
-            if subprocess.run([str(ROOT / "lka.py"), "run", "--checker", checker, "--test", test], cwd=ROOT).returncode:
-                print(f"::warning::run of {checker} on {test} failed")
-            for result in results_dir.glob("*.json"):
-                data = json.loads(result.read_text())
-                data.pop("stdout", None)
-                data.pop("stderr", None)
-                (dest / result.name).write_text(json.dumps(data))
+    for test in [] if failed else args.tests.split():
+        # Same page-cache state for every checker
+        for file in tests_dir.rglob("*.ndjson"):
+            if fnmatch(str(file.relative_to(tests_dir).with_suffix("")), test):
+                with open(file, "rb") as f:
+                    while f.read(1 << 24):
+                        pass
+        shutil.rmtree(results_dir, ignore_errors=True)
+        if subprocess.run([str(ROOT / "lka.py"), "run", "--checker", checker, "--test", test], cwd=ROOT).returncode:
+            print(f"::warning::run of {checker} on {test} failed")
+        for result in results_dir.glob("*.json"):
+            data = json.loads(result.read_text())
+            data.pop("stdout", None)
+            data.pop("stderr", None)
+            (dest / result.name).write_text(json.dumps(data))
 
     meta = {
         "group": args.group, "round": args.round, "rounds": args.rounds, "failed_builds": failed,

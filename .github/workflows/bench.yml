@@ -67,16 +67,8 @@ jobs:
       - name: Allow perf for task-clock
         run: sudo sysctl -w kernel.perf_event_paranoid=-1
 
-      - name: Build checkers
-        run: |
-          mkdir -p _build
-          : > _build/failed-builds.txt
-          for c in $CHECKERS; do
-            ./lka.py build-checker "$c" || { echo "$c" >> _build/failed-builds.txt; echo "::warning::build of $c failed"; }
-          done
-        shell: 'nix develop -c bash -euxo pipefail {0}'
-
       - name: Generate tests
+        id: tests
         run: |
           if [ "$GROUP" = small ]; then
             names=$(python3 -c 'import lka; skip="mathlib cslib navier-stokes-euler init std cedar".split(); print(" ".join(t["name"] for t in lka.load_test_descriptions() if t["name"] not in skip))')
@@ -88,42 +80,365 @@ jobs:
           df -h /
         shell: 'nix develop -c bash -euo pipefail {0}'
 
-      - name: Round 1
-        run: |
-          set -f
-          ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --round 1 --rounds "$ROUNDS"
+      - name: Round 1, checker 1
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 0 --round 1 --rounds "$ROUNDS"
         shell: 'nix develop -c bash -euo pipefail {0}'
 
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
         with:
-          name: results-${{ matrix.group }}-r1
-          path: _rounds/${{ matrix.group }}-r1
+          name: results-${{ matrix.group }}-r1-c1
+          path: _slot
+          if-no-files-found: ignore
 
-      - name: Round 2
-        if: matrix.group != 'small' && fromJSON(inputs.rounds) >= 2
-        run: |
-          set -f
-          ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --round 2 --rounds "$ROUNDS"
+      - name: Round 1, checker 2
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 1 --round 1 --rounds "$ROUNDS"
         shell: 'nix develop -c bash -euo pipefail {0}'
 
       - uses: actions/upload-artifact@v7
-        if: matrix.group != 'small' && fromJSON(inputs.rounds) >= 2
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
         with:
-          name: results-${{ matrix.group }}-r2
-          path: _rounds/${{ matrix.group }}-r2
+          name: results-${{ matrix.group }}-r1-c2
+          path: _slot
+          if-no-files-found: ignore
 
-      - name: Round 3
-        if: matrix.group != 'small' && fromJSON(inputs.rounds) >= 3
-        run: |
-          set -f
-          ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --round 3 --rounds "$ROUNDS"
+      - name: Round 1, checker 3
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 2 --round 1 --rounds "$ROUNDS"
         shell: 'nix develop -c bash -euo pipefail {0}'
 
       - uses: actions/upload-artifact@v7
-        if: matrix.group != 'small' && fromJSON(inputs.rounds) >= 3
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
         with:
-          name: results-${{ matrix.group }}-r3
-          path: _rounds/${{ matrix.group }}-r3
+          name: results-${{ matrix.group }}-r1-c3
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 1, checker 4
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 3 --round 1 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        with:
+          name: results-${{ matrix.group }}-r1-c4
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 1, checker 5
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 4 --round 1 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        with:
+          name: results-${{ matrix.group }}-r1-c5
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 1, checker 6
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 5 --round 1 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        with:
+          name: results-${{ matrix.group }}-r1-c6
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 1, checker 7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 6 --round 1 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        with:
+          name: results-${{ matrix.group }}-r1-c7
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 1, checker 8
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 7 --round 1 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        with:
+          name: results-${{ matrix.group }}-r1-c8
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 1, checker 9
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 8 --round 1 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        with:
+          name: results-${{ matrix.group }}-r1-c9
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 1, checker 10
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 9 --round 1 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        with:
+          name: results-${{ matrix.group }}-r1-c10
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 2, checker 1
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 2 }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 0 --round 2 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 2 }}
+        with:
+          name: results-${{ matrix.group }}-r2-c1
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 2, checker 2
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 2 }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 1 --round 2 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 2 }}
+        with:
+          name: results-${{ matrix.group }}-r2-c2
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 2, checker 3
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 2 }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 2 --round 2 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 2 }}
+        with:
+          name: results-${{ matrix.group }}-r2-c3
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 2, checker 4
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 2 }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 3 --round 2 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 2 }}
+        with:
+          name: results-${{ matrix.group }}-r2-c4
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 2, checker 5
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 2 }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 4 --round 2 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 2 }}
+        with:
+          name: results-${{ matrix.group }}-r2-c5
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 2, checker 6
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 2 }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 5 --round 2 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 2 }}
+        with:
+          name: results-${{ matrix.group }}-r2-c6
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 2, checker 7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 2 }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 6 --round 2 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 2 }}
+        with:
+          name: results-${{ matrix.group }}-r2-c7
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 2, checker 8
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 2 }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 7 --round 2 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 2 }}
+        with:
+          name: results-${{ matrix.group }}-r2-c8
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 2, checker 9
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 2 }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 8 --round 2 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 2 }}
+        with:
+          name: results-${{ matrix.group }}-r2-c9
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 2, checker 10
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 2 }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 9 --round 2 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 2 }}
+        with:
+          name: results-${{ matrix.group }}-r2-c10
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 3, checker 1
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 3 }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 0 --round 3 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 3 }}
+        with:
+          name: results-${{ matrix.group }}-r3-c1
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 3, checker 2
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 3 }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 1 --round 3 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 3 }}
+        with:
+          name: results-${{ matrix.group }}-r3-c2
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 3, checker 3
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 3 }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 2 --round 3 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 3 }}
+        with:
+          name: results-${{ matrix.group }}-r3-c3
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 3, checker 4
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 3 }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 3 --round 3 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 3 }}
+        with:
+          name: results-${{ matrix.group }}-r3-c4
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 3, checker 5
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 3 }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 4 --round 3 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 3 }}
+        with:
+          name: results-${{ matrix.group }}-r3-c5
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 3, checker 6
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 3 }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 5 --round 3 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 3 }}
+        with:
+          name: results-${{ matrix.group }}-r3-c6
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 3, checker 7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 3 }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 6 --round 3 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 3 }}
+        with:
+          name: results-${{ matrix.group }}-r3-c7
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 3, checker 8
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 3 }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 7 --round 3 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 3 }}
+        with:
+          name: results-${{ matrix.group }}-r3-c8
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 3, checker 9
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 3 }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 8 --round 3 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 3 }}
+        with:
+          name: results-${{ matrix.group }}-r3-c9
+          path: _slot
+          if-no-files-found: ignore
+
+      - name: Round 3, checker 10
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 3 }}
+        run: ./bench/rounds.py --group "$GROUP" --checkers "$CHECKERS" --tests "$TESTS" --slot 9 --round 3 --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.group != 'small' && fromJSON(inputs.rounds) >= 3 }}
+        with:
+          name: results-${{ matrix.group }}-r3-c10
+          path: _slot
+          if-no-files-found: ignore
 
   # Runs no third-party code: asks for a page update whenever a round has been uploaded.
   watch:
