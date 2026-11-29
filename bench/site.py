@@ -3,6 +3,7 @@
 import datetime
 import html
 import json
+import math
 import os
 import statistics
 import sys
@@ -111,6 +112,8 @@ table:not(.score) td.track{width:16%;min-width:90px}table:not(.score) td.cpu{whi
 .score tr.first td.meter i.time{background:#f2d58a}.score tr.first td.meter.time b{color:#f2d58a}
 .score td.rate{font-weight:700;font-size:14px}.score td.rate.good{color:#7fe0b0}.score td.rate.warn{color:#f2b872}
 .score span.bad{color:#ff8f8f}.score td.cpu{font-family:Inter,sans-serif;font-size:12px;white-space:nowrap}
+.hero{gap:32px;padding:8px 0 12px}.hero>div{flex:1 1 600px;gap:20px}.hero figure{flex:1 1 340px}
+.hero h1{white-space:nowrap;font-size:clamp(34px,5.6vw,76px)}.hero svg{max-width:440px}.eyebrow{font-size:12px;letter-spacing:.18em}
 """
 
 JS = """
@@ -185,6 +188,37 @@ def timed_table(rows):
             f'<td class="track">{bar}</td><td class="big">{cells[0]}</td>'
             + "".join(f"<td>{c}</td>" for c in cells[1:]) + f'<td class="l cpu">{cpu}</td></tr>')
     return "".join(out) + "</tbody></table></div>"
+
+
+def orbit(rows):
+    """Distance from the centre is proportional to the measured mathlib time."""
+    ranked = [r for r in rows if r["ok"] and r.get("instructions")]
+    out = ['<svg viewBox="-60 0 640 520" role="img" class="mono" aria-label="Orbit chart of mathlib virtual time: '
+           'faster checkers sit closer to the centre">',
+           '<g fill="none" stroke="#252238">']
+    out += [f'<circle cx="260" cy="260" r="{r}"/>' for r in (40, 90, 140, 190)]
+    out.append('<circle cx="260" cy="260" r="240" stroke-dasharray="2 6"/><path d="M260 8v504M8 260h504" stroke="#16141f"/></g>'
+               '<circle cx="260" cy="260" r="14" fill="#c3b5ff" opacity="0.12"/><circle cx="260" cy="260" r="3" fill="#e9e7f2"/>')
+    if ranked:
+        low, high = ranked[0]["instructions"], ranked[-1]["instructions"]
+        points = []
+        for i, r in enumerate(ranked):
+            angle = math.radians(-90 + 360 * i / len(CHECKERS))
+            radius = 40 + (200 * (r["instructions"] - low) / (high - low) if high > low else 0)
+            points.append((260 + radius * math.cos(angle), 260 + radius * math.sin(angle), math.cos(angle), r["checker"]))
+        out.append('<path d="M' + "L".join(f"{x:.0f} {y:.0f}" for x, y, _, _ in points) +
+                   '" fill="none" stroke="#c3b5ff" stroke-opacity="0.4"/>')
+        for i, (x, y, cos, name) in enumerate(points):
+            color = "#f2d58a" if i == 0 else "#c3b5ff"
+            anchor = "start" if cos > 0.2 else "end" if cos < -0.2 else "middle"
+            dx = 10 if anchor == "start" else -10 if anchor == "end" else 0
+            dy = -12 if anchor == "middle" else 4
+            out.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{6 if i == 0 else 4.5}" fill="{color}"/>'
+                       f'<text x="{x + dx:.0f}" y="{y + dy:.0f}" text-anchor="{anchor}" '
+                       f'fill="{color if i == 0 else "#b9b6cf"}">{esc(title(name))}</text>')
+    caption = ("Mathlib Virtual Time · Closer to the Centre Is Faster" if ranked
+               else "Awaiting the First Mathlib Results")
+    return "<figure>" + "".join(out) + f'</svg><figcaption class="note">{caption}</figcaption></figure>'
 
 
 def score(checker, metas, results):
@@ -343,7 +377,15 @@ def main():
         + "".join(f'<button type="button" data-view="{view}" aria-pressed="false">{label}</button>'
                   for view, label in (("ranking", "Ranking"), ("tests", "Per Test"), ("history", "History"), ("method", "Method")))
         + f'{source_link}<a href="https://arena.lean-lang.org/">Official Arena</a></nav></header>',
-        '<section id="v-ranking">',
+        '<section id="v-ranking">'
+        '<div class="hero"><div><div class="mono muted eyebrow">Same-Machine Rerun · Lean 4 Proof Checkers</div>'
+        '<h1 class="serif">Lean Kernel <em>Arena</em></h1>'
+        '<p class="lead">Ten proof checkers verify the same theorems, one after another on one machine. '
+        'Correctness is ranked first, then time.</p>'
+        f'<div class="stats"><div><b class="serif">{len(CHECKERS)}</b><span>Checkers</span></div>'
+        f'<div><b class="serif">{planned}</b><span>Round{"s" if planned > 1 else ""} per Large Test</span></div>'
+        '<div><b class="serif">0</b><span>Concurrent Runs</span></div></div></div>',
+        orbit(timed["mathlib"]), '</div>',
         summary_table(metas, results),
         '<p class="note">Shorter bar is better · ✋ invalid proofs rejected · 👍 valid proofs accepted · 🤷 either answer fine · 🚫 declined · ❌ wrong · '
         'Accept Rate: valid proofs accepted · Instructions: executed on mathlib; time = instructions ÷ 6 G/s</p>'
