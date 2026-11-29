@@ -31,7 +31,7 @@ body{margin:0;background:#06060a;color:#e9e7f2;font-family:Inter,system-ui,sans-
 a{color:#c3b5ff;text-decoration:none}a:hover{color:#ece7ff;text-decoration:underline}
 a:focus-visible,button:focus-visible{outline:2px solid #c3b5ff;outline-offset:3px}
 .page{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:72px}
-.serif{font-family:'Cormorant Garamond',Georgia,serif}.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.serif{font-family:'Cormorant Garamond',Georgia,serif;font-variant-numeric:lining-nums}.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
 .muted{color:#9b97b5}
 header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;padding:28px 0;border-bottom:1px solid #1d1b2b}
 .brand{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.brand b{font-size:22px;font-weight:500}
@@ -51,14 +51,17 @@ section{display:flex;flex-direction:column;gap:24px}
 .tabs{display:flex;flex-wrap:wrap;gap:8px}
 .tabs button{min-height:44px;padding:0 20px;border-radius:999px;cursor:pointer;font:13px 'JetBrains Mono',monospace;border:1px solid #2b2840;background:transparent;color:#b9b6cf}
 .tabs button[aria-pressed=true]{border-color:#c3b5ff;background:#c3b5ff;color:#0b0a12}
-th.group{text-align:center;font-size:18px;border-left:1px solid #1d1b2b}.gl{border-left:1px solid #1d1b2b}
+th.group{text-align:center;font-size:20px;border-left:1px solid #1d1b2b}.gl{border-left:1px solid #1d1b2b}
+th small{display:block;margin-top:4px;font-size:11px;color:#9b97b5;white-space:nowrap}
+.score th{padding:12px 10px}.score td{padding:14px 10px}.score th:not(.l),.score td:not(.l):not(.rank){text-align:center}
+.score th.icon{font-size:20px;min-width:110px}
 td.zero{color:#55536b}td.bad{color:#ff8f8f;font-weight:700}
 .wrap{overflow-x:auto;border:1px solid #1d1b2b;border-radius:14px;background:#0b0a12}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th{font-weight:500;font-size:12px;color:#9b97b5;text-align:right;padding:16px 14px;border-bottom:1px solid #1d1b2b}
 td{text-align:right;padding:16px 14px;border-bottom:1px solid #16141f;color:#b9b6cf;font-family:'JetBrains Mono',monospace;white-space:nowrap}
 th.l,td.l{text-align:left}
-td.rank{font-family:'Cormorant Garamond',serif;font-style:italic;font-size:30px;color:#9b97b5;text-align:left}
+td.rank{font-family:'Cormorant Garamond',serif;font-style:italic;font-size:30px;font-variant-numeric:lining-nums;color:#9b97b5;text-align:left}
 td.name b{display:block;font-size:15px;font-weight:500;color:#e9e7f2}
 td.name span{font-family:Inter,sans-serif;font-size:12px;color:#9b97b5}
 td.big{font-size:17px;color:#e9e7f2}td.cpu{font-family:Inter,sans-serif;font-size:12px;white-space:normal;min-width:140px}
@@ -215,13 +218,13 @@ def score(checker, metas, results):
 
 def summary_table(metas, results):
     rows = sorted((score(c, metas, results) for c in CHECKERS), key=lambda r: r["key"])
-    out = ['<div class="wrap"><table><thead><tr><th class="l" rowspan="2">Rank</th><th class="l" rowspan="2">Checker</th>'
+    out = ['<div class="wrap"><table class="score"><thead><tr><th class="l" rowspan="2">Rank</th><th class="l" rowspan="2">Checker</th>'
            '<th class="l" rowspan="2">Version</th>'
-           '<th class="group" colspan="3" title="Invalid proofs, expected to be rejected">✋</th>'
-           '<th class="group" colspan="3" title="Valid proofs, expected to be accepted">👍</th>'
-           '<th class="group" colspan="2" title="No expected outcome">🤷</th>'
-           '<th class="gl" rowspan="2" title="Virtual CPU time to process mathlib">⏱️</th>'
-           '<th rowspan="2" title="Peak memory for mathlib">🧠</th></tr><tr>'
+           '<th class="group" colspan="3" title="Invalid proofs, expected to be rejected">✋<small>Invalid Proofs</small></th>'
+           '<th class="group" colspan="3" title="Valid proofs, expected to be accepted">👍<small>Valid Proofs</small></th>'
+           '<th class="group" colspan="2" title="No expected outcome">🤷<small>Either</small></th>'
+           '<th class="gl icon" rowspan="2" title="Virtual CPU time to process mathlib">⏱️<small>Mathlib Time</small></th>'
+           '<th class="icon" rowspan="2" title="Peak memory for mathlib">🧠<small>Peak Memory</small></th></tr><tr>'
            '<th class="gl" title="Correctly rejected">✅</th><th title="Wrongly accepted">❌</th><th title="Declined">🚫</th>'
            '<th class="gl" title="Correctly accepted">✅</th><th title="Wrongly rejected">❌</th><th title="Declined">🚫</th>'
            '<th class="gl" title="Accepted or rejected">✅</th><th title="Declined">🚫</th></tr></thead><tbody>']
