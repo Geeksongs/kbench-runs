@@ -213,8 +213,6 @@ def orbit(rows):
     every checker stays distinguishable; the measured time is written next to each name."""
     # The ten fastest only: more spokes would make the labels collide
     ranked = [r for r in rows if r["ok"] and r.get("instructions")][:10]
-    caption = ("Ten Fastest · Distance Shows Rank, Not Time" if ranked
-               else "Awaiting the First Mathlib Results")
     cx, cy, first, last, rim, labels_at = 520, 400, 58, 292, 292, 330
     n = max(len(ranked), 3)
     angle = lambda i: math.radians(-90 + 360 * i / n)
@@ -265,10 +263,7 @@ def orbit(rows):
                    f'fill="{"#ffe27a" if i == 0 else "#f4f1ff"}">{esc(display(r["checker"]))}</text>'
                    f'<text x="{x:.1f}" y="{y + 29:.1f}" text-anchor="{anchor}" font-size="24" font-weight="500" '
                    f'fill="{color(i)}">{duration(r["instructions"] / RATE)}</text>')
-    cpus = ", ".join(sorted({short_cpu(r["cpu"]) for r in ranked}))
-    return ('<figure class="radar">'
-            f'<div class="hud"><span>MATHLIB · VIRTUAL TIME</span><span>{esc(cpus.upper())}</span></div>'
-            + "".join(out) + f'</svg><figcaption>{caption}</figcaption></figure>')
+    return '<figure class="radar">' + "".join(out) + "</svg></figure>"
 
 
 def score(checker, metas, results):
