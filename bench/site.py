@@ -101,6 +101,16 @@ table:not(.score) td.name b{display:inline;font-size:14px}table:not(.score) td.n
 table:not(.score) td.rank{font-size:22px}table:not(.score) td.big{font-size:14px}
 table:not(.score) td.track{width:16%;min-width:90px}table:not(.score) td.cpu{white-space:nowrap}
 #v-tests .tabs button{min-height:36px}summary{padding:10px 16px;min-height:44px}
+.page{max-width:1320px}
+.score th,.score td{padding-left:9px;padding-right:9px}.score th{padding-top:9px;padding-bottom:9px;white-space:nowrap}
+.score td{height:42px}.score th.l,.score td.l,.score td.meter{text-align:left!important}.score td.name span{margin-left:8px}
+.score td.meter{width:17%;min-width:150px}.score td.meter span{display:inline-block;width:calc(100% - 82px);vertical-align:middle}
+.score td.meter i{display:block;height:8px;min-width:4px;border-radius:4px;background:#8f7ce8}.score td.meter i.mem{background:#4d4770}
+.score td.meter b{display:inline-block;width:76px;text-align:right;vertical-align:middle;color:#f1eff8;font-weight:700}
+.score td.meter.mem{width:12%;min-width:140px}.score td.meter.mem b{font-weight:400;width:64px}.score td.meter.mem span{width:calc(100% - 68px)}
+.score tr.first td.meter i.time{background:#f2d58a}.score tr.first td.meter.time b{color:#f2d58a}
+.score td.rate{font-weight:700;font-size:14px}.score td.rate.good{color:#7fe0b0}.score td.rate.warn{color:#f2b872}
+.score span.bad{color:#ff8f8f}.score td.cpu{font-family:Inter,sans-serif;font-size:12px;white-space:nowrap}
 """
 
 JS = """
@@ -203,80 +213,66 @@ def score(checker, metas, results):
     complete = done >= {"mathlib", "cslib", "medium", "small"}
     declined = count["rd"] + count["ad"] + count["ed"]
     key = (not complete, not data, count["rw"], count["aw"], instructions or float("inf"), declined)
+    # The CPU of the mathlib measurement; until there is one, of whatever has been measured
+    used = {(r["group"], r["round"]) for r in (mathlib or data)}
+    cpu = ", ".join(sorted({m["cpu_model"] for group, ms in metas.items() for m in ms if (group, m["round"]) in used}))
+    # Share of the valid proofs accepted; meaningless before the correctness tests have run
+    valid = count["ar"] + count["aw"] + count["ad"]
+    rate = 100 * count["ar"] / valid if valid and "small" in done else None
     return {"checker": checker, "count": count, "instructions": instructions, "memory": memory, "total": len(data),
+            "cpu": cpu, "rate": rate, "scored": "small" in done,
             "complete": complete, "failed": failed, "key": key}
+
+
+def short_cpu(name):
+    for word in ("Intel(R) ", "INTEL(R) ", "Xeon(R) ", "XEON(R) ", "AMD ", " 80-Core Processor", " 96-Core Processor", " 64-Core Processor"):
+        name = name.replace(word, "Xeon " if word.upper() == "XEON(R) " else "")
+    return name.strip()
 
 
 def summary_table(metas, results):
     rows = sorted((score(c, metas, results) for c in CHECKERS), key=lambda r: r["key"])
-    out = ['<div class="wrap"><table class="score"><thead><tr><th class="l" rowspan="2">Rank</th><th class="l" rowspan="2">Checker</th>'
-           '<th class="group" colspan="3" title="Invalid proofs, expected to be rejected">✋<small>Invalid Proofs</small></th>'
-           '<th class="group" colspan="3" title="Valid proofs, expected to be accepted">👍<small>Valid Proofs</small></th>'
-           '<th class="group" colspan="2" title="No expected outcome">🤷<small>Either</small></th>'
-           '<th class="gl icon" rowspan="2" title="Virtual CPU time to process mathlib">⏱️<small>Mathlib Time</small></th>'
-           '<th class="icon" rowspan="2" title="Peak memory for mathlib">🧠<small>Peak Memory</small></th></tr><tr>'
-           '<th class="gl" title="Correctly rejected">✅</th><th title="Wrongly accepted">❌</th><th title="Declined">🚫</th>'
-           '<th class="gl" title="Correctly accepted">✅</th><th title="Wrongly rejected">❌</th><th title="Declined">🚫</th>'
-           '<th class="gl" title="Accepted or rejected">✅</th><th title="Declined">🚫</th></tr></thead><tbody>']
+    longest = max((r["instructions"] for r in rows), default=0)
+    largest = max((r["memory"] for r in rows), default=0)
+    out = ['<div class="wrap"><table class="score"><thead><tr><th class="l">#</th><th class="l">Checker</th>'
+           '<th class="l">⏱️ Mathlib Time</th><th class="l">🧠 Memory</th><th>✋ Rejected</th><th>👍 Accepted</th>'
+           '<th>🤷 Either</th><th>Accept Rate</th><th>Instructions</th><th class="l">CPU Model</th></tr></thead><tbody>']
     for index, r in enumerate(rows, 1):
         c, checker = r["count"], r["checker"]
         state = ("Build Failed" if r["failed"] else "Pending" if not r["total"]
-                 else CHECKERS[checker] if r["complete"] else f'{CHECKERS[checker]} · In Progress')
-        cells = []
-        for key in ["rr", "rw", "rd", "ar", "aw", "ad", "er", "ed"]:
-            classes = ["gl"] if key in ("rr", "ar", "er") else []
-            if key in ("rw", "aw") and c[key]:
-                classes.append("bad")
-            if r["total"] and not c[key]:
-                classes.append("zero")
-            cells.append(f'<td class="{" ".join(classes)}">{c[key] if r["total"] else "–"}</td>')
+                 else "" if r["complete"] else "Running")
+        first = r["complete"] and index == 1
+
+        def counted(good, wrong, declined):
+            if not r["scored"]:
+                return "<td>–</td>"
+            notes = (f' <span class="bad">·{c[wrong]}❌</span>' if wrong and c[wrong] else "")
+            notes += f' <span class="muted">·{c[declined]}🚫</span>' if c[declined] else ""
+            return f"<td>{c[good]}{notes}</td>"
+
+        def barred(value, largest_value, text, kind):
+            bar = f'<i class="{kind}" style="width:{100 * value / largest_value:.1f}%"></i>' if value else ""
+            return f'<td class="meter {kind}"><span>{bar}</span><b>{text}</b></td>'
+
         time = duration(r["instructions"] / RATE) if r["instructions"] else "–"
         memory = f'{r["memory"]:.1f} GB' if r["memory"] else "–"
-        first = " class=first" if r["complete"] and index == 1 else ""
-        out.append(f'<tr{first}><td class="rank">{f"{index:02d}" if r["complete"] else "–"}</td>'
+        rate = "–" if r["rate"] is None else "100%" if r["rate"] == 100 else f'{r["rate"]:.1f}%'
+        rate_class = "" if r["rate"] is None else "good" if r["rate"] == 100 else "warn"
+        instructions = f'{r["instructions"] / 1e9:,.0f} G' if r["instructions"] else "–"
+        out.append(f'<tr{" class=first" if first else ""}><td class="rank">{index if r["complete"] else "–"}</td>'
                    f'<td class="l name"><b>{esc(title(checker))}</b><span>{state}</span></td>'
-                   + "".join(cells)
-                   + f'<td class="big gl">{time}</td><td>{memory}</td></tr>')
+                   + barred(r["instructions"], longest, time, "time")
+                   + barred(r["memory"], largest, memory, "mem")
+                   + counted("rr", "rw", "rd") + counted("ar", "aw", "ad") + counted("er", None, "ed")
+                   + f'<td class="rate {rate_class}">{rate}</td><td>{instructions}</td>'
+                   + f'<td class="l cpu">{esc(short_cpu(r["cpu"])) or "–"}</td></tr>')
     return "".join(out) + "</tbody></table></div>"
 
 
-LEGEND = [
-    ("✋", "Invalid", "reject"), ("👍", "Valid", "accept"), ("🤷", "Either", "either answer"),
-    ("✅", "Correct", ""), ("❌", "Wrong", ""), ("🚫", "Declined", "or crashed"),
-    ("⏱️", "Mathlib Time", "virtual"), ("🧠", "Peak Memory", ""),
-]
 MARK = ('<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke="#c3b5ff" stroke-width="1.2">'
         '<circle cx="13" cy="13" r="11.5"/><circle cx="13" cy="13" r="5.5"/><path d="M13 1.5v23"/></svg>')
 FAVICON = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26' fill='none' stroke='%23c3b5ff' "
            "stroke-width='1.6'%3E%3Ccircle cx='13' cy='13' r='11.5'/%3E%3Ccircle cx='13' cy='13' r='5.5'/%3E%3Cpath d='M13 1.5v23'/%3E%3C/svg%3E")
-
-
-def legend():
-    return '<div class="key">' + "".join(f"<span>{icon} <b>{name}</b> {text}</span>" for icon, name, text in LEGEND) + "</div>"
-
-
-def glance(metas, results):
-    """The conclusions a reader wants first, as percentages of what has been measured so far."""
-    rows = [score(c, metas, results) for c in CHECKERS]
-    tested = [r for r in rows if r["total"]]
-    if not tested:
-        return ""
-    sound = [r for r in tested if not r["count"]["rw"] and not r["count"]["aw"]]
-    timed = [r for r in sound if r["instructions"]]
-    cards = []
-    for head, key, label in (("Fastest on Mathlib", "instructions", "Less Time Than"),
-                             ("Least Memory on Mathlib", "memory", "Less Memory Than")):
-        order = sorted(timed, key=lambda r: r[key])
-        if not order:
-            continue
-        saving = f"{100 * (1 - order[0][key] / order[1][key]):.0f}%" if len(order) > 1 else "–"
-        than = f"{label} {title(order[1]['checker'])}" if len(order) > 1 else "Only One Measured"
-        cards.append((f"{head} · {len(order)}/{len(CHECKERS)} Measured", saving, title(order[0]["checker"]), than))
-    cards.append((f"Correctness · {len(tested)}/{len(CHECKERS)} Tested", f"{100 * len(sound) / len(tested):.0f}%",
-                  "No Wrong Answer", "Share of Tested Checkers"))
-    return '<div class="cards glance">' + "".join(
-        f'<div><b>{esc(value)}</b><p><span>{esc(head)}</span><strong>{esc(name)}</strong><span>{esc(text)}</span></p></div>'
-        for head, value, name, text in cards) + "</div>"
 
 
 LABELS = {test: label for test, _, label in TIMED} | {"std": "Std", "navier-stokes-euler": "Navier–Stokes & Euler"}
@@ -348,11 +344,10 @@ def main():
                   for view, label in (("ranking", "Ranking"), ("tests", "Per Test"), ("history", "History"), ("method", "Method")))
         + f'{source_link}<a href="https://arena.lean-lang.org/">Official Arena</a></nav></header>',
         '<section id="v-ranking">',
-        glance(metas, results),
         summary_table(metas, results),
-        legend(),
-        '<p class="note">Ranked by ✋ ❌, then 👍 ❌, then ⏱️, then 🚫. A rank appears once a checker has finished every test. '
-        f'Updated {now}{log} · <a href="results.json">Raw Data</a></p></section>',
+        '<p class="note">Shorter bar is better · ✋ invalid proofs rejected · 👍 valid proofs accepted · 🤷 either answer fine · 🚫 declined · ❌ wrong · '
+        'Accept Rate: valid proofs accepted · Instructions: executed on mathlib; time = instructions ÷ 6 G/s</p>'
+        f'<p class="note">Updated {now}{log} · <a href="results.json">Raw Data</a></p></section>',
         '<section id="v-tests" hidden><div class="bar-top"><h2 class="serif">Per Test</h2><div class="tabs">',
     ]
     parts += [f'<button type="button" data-tab="{test}" aria-pressed="false">{esc(label)}</button>'
