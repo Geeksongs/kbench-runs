@@ -1,0 +1,91 @@
+name: bench
+
+on:
+  workflow_dispatch:
+    inputs:
+      checkers:
+        description: Space-separated checker names
+        default: nano-lean sokonanoda
+      tests:
+        description: Space-separated test names
+        default: init std cedar
+      rounds:
+        description: Number of rounds
+        default: '3'
+      require_cpu:
+        description: Stop early unless the CPU model contains this text (empty = any)
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      CHECKERS: ${{ inputs.checkers }}
+      TESTS: ${{ inputs.tests }}
+      ROUNDS: ${{ inputs.rounds }}
+      REQUIRE_CPU: ${{ inputs.require_cpu }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check CPU model
+        run: |
+          lscpu
+          if [ -n "$REQUIRE_CPU" ] && ! grep -m1 'model name' /proc/cpuinfo | grep -qF -- "$REQUIRE_CPU"; then
+            echo "::error::CPU does not match '$REQUIRE_CPU'; run the workflow again"
+            exit 1
+          fi
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup nix shell
+        run: "true"
+        shell: 'nix develop -c bash -euxo pipefail {0}'
+
+      - name: Allow perf for task-clock
+        run: sudo sysctl -w kernel.perf_event_paranoid=-1
+
+      - name: Build checkers
+        run: |
+          for c in $CHECKERS; do ./lka.py build-checker "$c"; done
+        shell: 'nix develop -c bash -euxo pipefail {0}'
+
+      - name: Generate tests
+        run: ./lka.py build-test $TESTS
+        shell: 'nix develop -c bash -euxo pipefail {0}'
+
+      - name: Measure
+        run: ./bench/rounds.py --checkers "$CHECKERS" --tests "$TESTS" --rounds "$ROUNDS"
+        shell: 'nix develop -c bash -euxo pipefail {0}'
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: bench-results
+          path: _rounds
+
+  publish:
+    needs: bench
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: bench-results
+          path: site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5
