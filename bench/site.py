@@ -38,8 +38,8 @@ header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:cen
 .legend li{display:flex;gap:10px}.legend span{flex:0 0 22px;text-align:center}.legend b{font-weight:500;color:#e9e7f2}
 details{border:1px solid #1d1b2b;border-radius:14px;background:#0b0a12}
 summary{cursor:pointer;padding:18px 20px;font-size:14px;min-height:44px}details .wrap{border:0;border-top:1px solid #1d1b2b;border-radius:0}
-.glance div b{font-family:'Cormorant Garamond',Georgia,serif;font-weight:500;font-size:30px}
-.glance span{font-size:12px;color:#9b97b5}
+.glance div{gap:6px}.glance b{font-family:'Cormorant Garamond',Georgia,serif;font-weight:500;font-size:56px;line-height:1.1;font-variant-numeric:lining-nums;color:#c3b5ff}
+.glance strong{font-weight:600;font-size:16px}.glance span{font-size:12px;color:#9b97b5}
 .badge{font-size:11px;border:1px solid #4a4020;color:#f2d58a;border-radius:999px;padding:3px 10px}
 nav{display:flex;flex-wrap:wrap;gap:28px;font-size:14px}
 .hero{display:flex;flex-wrap:wrap;align-items:center;gap:48px}
@@ -268,29 +268,27 @@ def legend():
 
 
 def glance(metas, results):
-    """The conclusions a reader wants first, from what has been measured so far."""
+    """The conclusions a reader wants first, as percentages of what has been measured so far."""
     rows = [score(c, metas, results) for c in CHECKERS]
     tested = [r for r in rows if r["total"]]
-    timed = [r for r in rows if r["instructions"] and not r["count"]["rw"] and not r["count"]["aw"]]
     if not tested:
         return ""
+    sound = [r for r in tested if not r["count"]["rw"] and not r["count"]["aw"]]
+    timed = [r for r in sound if r["instructions"]]
     cards = []
-    if timed:
-        timed.sort(key=lambda r: r["instructions"])
-        first = timed[0]
-        lead = (f' {timed[1]["instructions"] / first["instructions"]:.2f}× faster than {title(timed[1]["checker"])}.'
-                if len(timed) > 1 else "")
-        cards.append(("Fastest on Mathlib", title(first["checker"]),
-                      f'{duration(first["instructions"] / RATE)} virtual time.{lead}'))
-        light = min(timed, key=lambda r: r["memory"])
-        cards.append(("Least Memory on Mathlib", title(light["checker"]), f'{light["memory"]:.1f} GB at peak.'))
-    wrong = [title(r["checker"]) for r in tested if r["count"]["rw"] or r["count"]["aw"]]
-    cards.append(("Wrong Answers", ", ".join(wrong) if wrong else "None So Far",
-                  f"Over the tests finished by {len(tested)} of {len(CHECKERS)} checkers."))
-    note = f"Mathlib comparisons cover {len(timed)} of {len(CHECKERS)} checkers so far, among those with no wrong answer."
-    return ('<div class="cards glance">' + "".join(
-        f'<div><span>{esc(head)}</span><b>{esc(value)}</b><p>{esc(text)}</p></div>' for head, value, text in cards)
-        + f'</div><p class="note">{note}</p>')
+    for head, key, label in (("Fastest on Mathlib", "instructions", "Less Time Than"),
+                             ("Least Memory on Mathlib", "memory", "Less Memory Than")):
+        order = sorted(timed, key=lambda r: r[key])
+        if not order:
+            continue
+        saving = f"{100 * (1 - order[0][key] / order[1][key]):.0f}%" if len(order) > 1 else "–"
+        than = f"{label} {title(order[1]['checker'])}" if len(order) > 1 else "Only One Measured"
+        cards.append((f"{head} · {len(order)}/{len(CHECKERS)} Measured", saving, title(order[0]["checker"]), than))
+    cards.append((f"Correctness · {len(tested)}/{len(CHECKERS)} Tested", f"{100 * len(sound) / len(tested):.0f}%",
+                  "No Wrong Answer", "Share of Tested Checkers"))
+    return '<div class="cards glance">' + "".join(
+        f'<div><span>{esc(head)}</span><b>{esc(value)}</b><strong>{esc(name)}</strong><span>{esc(text)}</span></div>'
+        for head, value, name, text in cards) + "</div>"
 
 
 def history(current, repo):
