@@ -118,6 +118,19 @@
     "runner_image": "ubuntu24 20261122.23.1",
     "commit": "e8e16d2e1b083688acb3ad562c7f61dc9d1edb22",
     "run_id": "46215704672"
+   },
+   {
+    "group": "cslib",
+    "round": 1,
+    "rounds": 1,
+    "failed_builds": [],
+    "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+    "logical_cpus": 4,
+    "mem_total": "16078396 kB",
+    "kernel": "7.0.0-1018-aws",
+    "runner_image": "ubuntu24 20261122.23.1",
+    "commit": "e8e16d2e1b083688acb3ad562c7f61dc9d1edb22",
+    "run_id": "46215704672"
    }
   ],
   "mathlib": [
@@ -389,6 +402,26 @@
    "checker_hash": "512c03e579f12433",
    "test_hash": "fbf71a8411440982",
    "date": "2026-11-29 02:38:35 UTC",
+   "github_run_id": "46215704672",
+   "github_run_url": "https://github.com/Geeksongs/kbench-runs/actions/runs/46215704672",
+   "expected": "accept",
+   "group": "cslib",
+   "round": 1
+  },
+  {
+   "checker": "con-agua",
+   "test": "cslib",
+   "status": "accepted",
+   "correctness": "correct",
+   "exit_code": 0,
+   "wall_time": 74.615513981,
+   "cpu_time": 245.635560822,
+   "max_rss": 5868060672,
+   "instructions": 1263940680424,
+   "timeout": 1600,
+   "checker_hash": "01970575459b7768",
+   "test_hash": "fbf71a8411440982",
+   "date": "2026-11-29 03:14:30 UTC",
    "github_run_id": "46215704672",
    "github_run_url": "https://github.com/Geeksongs/kbench-runs/actions/runs/46215704672",
    "expected": "accept",
