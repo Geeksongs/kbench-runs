@@ -27,7 +27,6 @@ jobs:
         include:
           - { group: mathlib, tests: mathlib }
           - { group: cslib, tests: cslib }
-          - { group: navier-stokes-euler, tests: navier-stokes-euler }
           - { group: medium, tests: init cedar }
           - { group: small, tests: '*' }
     env:

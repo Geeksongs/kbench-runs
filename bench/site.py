@@ -16,7 +16,6 @@ CHECKERS = {
 }
 # test, runner group, tab label
 TIMED = [("mathlib", "mathlib", "Mathlib"), ("cslib", "cslib", "CSLib"),
-         ("navier-stokes-euler", "navier-stokes-euler", "Navier–Stokes & Euler"),
          ("init", "medium", "Init"), ("cedar", "medium", "Cedar")]
 COLUMNS = ["Bad: Rejected ✔", "Bad: Accepted ✘", "Good: Accepted ✔", "Good: Rejected ✘",
            "No Expected Outcome", "Declined", "Error / Timeout"]
