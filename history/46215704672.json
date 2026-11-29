@@ -237,6 +237,19 @@
     "runner_image": "ubuntu24 20261122.23.1",
     "commit": "e8e16d2e1b083688acb3ad562c7f61dc9d1edb22",
     "run_id": "46215704672"
+   },
+   {
+    "group": "mathlib",
+    "round": 1,
+    "rounds": 1,
+    "failed_builds": [],
+    "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+    "logical_cpus": 4,
+    "mem_total": "16078392 kB",
+    "kernel": "7.0.0-1018-aws",
+    "runner_image": "ubuntu24 20261122.23.1",
+    "commit": "e8e16d2e1b083688acb3ad562c7f61dc9d1edb22",
+    "run_id": "46215704672"
    }
   ],
   "medium": [
@@ -833,6 +846,26 @@
    "checker_hash": "fa3eaf5f7208f62c",
    "test_hash": "21cf8ad30056298e",
    "date": "2026-11-29 03:25:30 UTC",
+   "github_run_id": "46215704672",
+   "github_run_url": "https://github.com/Geeksongs/kbench-runs/actions/runs/46215704672",
+   "expected": "accept",
+   "group": "mathlib",
+   "round": 1
+  },
+  {
+   "checker": "con-ron-stream",
+   "test": "mathlib",
+   "status": "accepted",
+   "correctness": "correct",
+   "exit_code": 0,
+   "wall_time": 173.990648958,
+   "cpu_time": 617.564775552,
+   "max_rss": 3744505856,
+   "instructions": 3500266954097,
+   "timeout": 4120,
+   "checker_hash": "654d2436bc8bdc57",
+   "test_hash": "21cf8ad30056298e",
+   "date": "2026-11-29 03:29:40 UTC",
    "github_run_id": "46215704672",
    "github_run_url": "https://github.com/Geeksongs/kbench-runs/actions/runs/46215704672",
    "expected": "accept",
