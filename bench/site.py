@@ -114,6 +114,8 @@ table:not(.score) td.track{width:16%;min-width:90px}table:not(.score) td.cpu{whi
 .score span.bad{color:#ff8f8f}.score td.cpu{font-family:Inter,sans-serif;font-size:12px;white-space:nowrap}
 .hero{gap:32px;padding:8px 0 12px}.hero>div{flex:1 1 600px;gap:20px}.hero figure{flex:1 1 340px}
 .hero h1{white-space:nowrap;font-size:clamp(34px,5.6vw,76px)}.hero svg{max-width:440px}.eyebrow{font-size:12px;letter-spacing:.18em}
+.hero>div{flex:1 1 500px}.hero figure{flex:1 1 640px;gap:4px}.hero svg{width:100%;max-width:720px;height:auto}
+.hero figcaption{font-family:Inter,sans-serif;font-size:13px}
 """
 
 JS = """
@@ -191,34 +193,50 @@ def timed_table(rows):
 
 
 def orbit(rows):
-    """Distance from the centre is proportional to the measured mathlib time."""
+    """One spoke per checker, its name and time on the rim (so labels never collide); the dot's
+    distance from the centre grows with the logarithm of the mathlib virtual time."""
     ranked = [r for r in rows if r["ok"] and r.get("instructions")]
-    out = ['<svg viewBox="-60 0 640 520" role="img" class="mono" aria-label="Orbit chart of mathlib virtual time: '
-           'faster checkers sit closer to the centre">',
-           '<g fill="none" stroke="#252238">']
-    out += [f'<circle cx="260" cy="260" r="{r}"/>' for r in (40, 90, 140, 190)]
-    out.append('<circle cx="260" cy="260" r="240" stroke-dasharray="2 6"/><path d="M260 8v504M8 260h504" stroke="#16141f"/></g>'
-               '<circle cx="260" cy="260" r="14" fill="#c3b5ff" opacity="0.12"/><circle cx="260" cy="260" r="3" fill="#e9e7f2"/>')
-    if ranked:
-        low, high = ranked[0]["instructions"], ranked[-1]["instructions"]
-        points = []
-        for i, r in enumerate(ranked):
-            angle = math.radians(-90 + 360 * i / len(CHECKERS))
-            radius = 40 + (200 * (r["instructions"] - low) / (high - low) if high > low else 0)
-            points.append((260 + radius * math.cos(angle), 260 + radius * math.sin(angle), math.cos(angle), r["checker"]))
-        out.append('<path d="M' + "L".join(f"{x:.0f} {y:.0f}" for x, y, _, _ in points) +
-                   '" fill="none" stroke="#c3b5ff" stroke-opacity="0.4"/>')
-        for i, (x, y, cos, name) in enumerate(points):
-            color = "#f2d58a" if i == 0 else "#c3b5ff"
-            anchor = "start" if cos > 0.2 else "end" if cos < -0.2 else "middle"
-            dx = 10 if anchor == "start" else -10 if anchor == "end" else 0
-            dy = -12 if anchor == "middle" else 4
-            out.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{6 if i == 0 else 4.5}" fill="{color}"/>'
-                       f'<text x="{x + dx:.0f}" y="{y + dy:.0f}" text-anchor="{anchor}" '
-                       f'fill="{color if i == 0 else "#b9b6cf"}">{esc(title(name))}</text>')
-    caption = ("Mathlib Virtual Time · Closer to the Centre Is Faster" if ranked
+    cx, cy, inner, outer, rim = 400, 330, 52, 222, 256
+    out = ['<svg viewBox="-70 0 940 660" role="img" aria-label="Radar chart of mathlib virtual time: faster checkers sit '
+           'closer to the centre">',
+           '<defs><radialGradient id="core"><stop offset="0" stop-color="#c3b5ff" stop-opacity="0.28"/>'
+           '<stop offset="1" stop-color="#c3b5ff" stop-opacity="0"/></radialGradient></defs>',
+           f'<circle cx="{cx}" cy="{cy}" r="{rim}" fill="url(#core)"/>', '<g fill="none" stroke="#2c2945">']
+    out += [f'<circle cx="{cx}" cy="{cy}" r="{r}"/>' for r in (inner, 109, 165, outer)]
+    out.append(f'<circle cx="{cx}" cy="{cy}" r="{rim}" stroke-dasharray="2 7"/></g>'
+               f'<circle cx="{cx}" cy="{cy}" r="4" fill="#f1eff8"/>')
+    spokes = max(len(ranked), 1) if len(ranked) > 2 else len(CHECKERS)
+    low = math.log(ranked[0]["instructions"]) if ranked else 0
+    span = (math.log(ranked[-1]["instructions"]) - low) if ranked else 0
+    points, labels = [], []
+    for i, r in enumerate(ranked):
+        angle = math.radians(-90 + 360 * i / spokes)
+        cos, sin = math.cos(angle), math.sin(angle)
+        radius = inner + ((outer - inner) * (math.log(r["instructions"]) - low) / span if span else 0)
+        x, y = cx + radius * cos, cy + radius * sin
+        points.append((x, y))
+        first = i == 0
+        out.append(f'<line x1="{cx}" y1="{cy}" x2="{cx + rim * cos:.1f}" y2="{cy + rim * sin:.1f}" '
+                   f'stroke="{"#7a6a35" if first else "#211f33"}"/>')
+        anchor = "start" if cos > 0.2 else "end" if cos < -0.2 else "middle"
+        lx = cx + (rim + 12) * cos
+        # two lines: above the rim at the top, below it at the bottom, centred on the sides
+        ly = cy + (rim + 12) * sin + (-18 if sin < -0.9 else 20 if sin > 0.9 else -2)
+        labels.append(f'<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="{anchor}" font-size="23" font-weight="700" '
+                      f'fill="{"#f2d58a" if first else "#f1eff8"}">{esc(title(r["checker"]))}</text>'
+                      f'<text x="{lx:.1f}" y="{ly + 23:.1f}" text-anchor="{anchor}" font-size="19" '
+                      f'fill="{"#f2d58a" if first else "#a9a6c4"}">{duration(r["instructions"] / RATE)}</text>')
+    if len(points) > 2:
+        out.append('<polygon points="' + " ".join(f"{x:.1f},{y:.1f}" for x, y in points) +
+                   '" fill="#8f7ce8" fill-opacity="0.18" stroke="#c3b5ff" stroke-width="1.6" stroke-linejoin="round"/>')
+    for i, (x, y) in enumerate(points):
+        color = "#f2d58a" if i == 0 else "#c3b5ff"
+        out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{15 if i == 0 else 11}" fill="{color}" opacity="0.2"/>'
+                   f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{7 if i == 0 else 5.5}" fill="{color}"/>')
+    caption = ("Mathlib Virtual Time · Closer to the Centre Is Faster · Log Scale" if ranked
                else "Awaiting the First Mathlib Results")
-    return "<figure>" + "".join(out) + f'</svg><figcaption class="note">{caption}</figcaption></figure>'
+    return ('<figure class="mono">' + "".join(out + labels) +
+            f'</svg><figcaption class="note">{caption}</figcaption></figure>')
 
 
 def score(checker, metas, results):
